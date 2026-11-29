@@ -219,7 +219,11 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 class="category-table-row"
                 :class="{ 'table-active': editingCategoryId === c.id }"
                 title="Click to edit"
+                tabindex="0"
+                :aria-label="`Edit ${c.name}`"
                 @click="openEditForm(c)"
+                @keydown.enter="openEditForm(c)"
+                @keydown.space.prevent="openEditForm(c)"
               >
                 <td class="color-col">
                   <span
