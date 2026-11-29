@@ -285,6 +285,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <input
                   type="color"
                   class="form-control form-control-color color-picker"
+                  :class="{ 'color-picker-unset': colorState !== true }"
                   :value="pickerColor"
                   title="Pick a color"
                   aria-label="Pick a color"
@@ -379,6 +380,22 @@ async function confirmDelete(hide: (trigger?: string) => void) {
 }
 .color-picker {
   flex: 0 0 3rem;
+}
+/* No (valid) color: hide the black fallback swatch and show a striped "unset" look instead. */
+.color-picker-unset {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--bs-secondary-bg),
+    var(--bs-secondary-bg) 4px,
+    var(--bs-body-bg) 4px,
+    var(--bs-body-bg) 8px
+  );
+}
+.color-picker-unset::-webkit-color-swatch {
+  opacity: 0;
+}
+.color-picker-unset::-moz-color-swatch {
+  opacity: 0;
 }
 .color-col {
   width: 2.5rem;
