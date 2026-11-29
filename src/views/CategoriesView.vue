@@ -26,7 +26,12 @@ function newCategoryForm() {
 
 const categories = ref<CategoryResponse[]>([])
 const loading = ref(true)
+/** Page-level error (loading the list). Form and modal errors are shown where the user is looking. */
 const error = ref('')
+/** Add/edit form: validation and save failures, shown inside the form card. */
+const formError = ref('')
+/** Delete modal: delete failures, shown inside the modal (the page alert is under its backdrop). */
+const deleteError = ref('')
 const showForm = ref(false)
 const editingCategoryId = ref<string | null>(null)
 const form = ref(newCategoryForm())
@@ -99,7 +104,9 @@ async function scrollToForm() {
 }
 
 function openAddForm() {
-  error.value = ''
+  // Ignore while a save/delete runs: its success handler would close and reset the newly opened form.
+  if (submitting.value || deleting.value) return
+  formError.value = ''
   editingCategoryId.value = null
   form.value = newCategoryForm()
   showForm.value = true
@@ -107,7 +114,8 @@ function openAddForm() {
 }
 
 function openEditForm(c: CategoryResponse) {
-  error.value = ''
+  if (submitting.value || deleting.value) return
+  formError.value = ''
   editingCategoryId.value = c.id
   form.value = { name: c.name, color: c.color ?? '', parentId: c.parentId }
   showForm.value = true
@@ -115,6 +123,7 @@ function openEditForm(c: CategoryResponse) {
 }
 
 function closeCategoryForm() {
+  formError.value = ''
   showForm.value = false
   editingCategoryId.value = null
 }
@@ -122,15 +131,15 @@ function closeCategoryForm() {
 async function submitCategory() {
   const name = form.value.name.trim()
   if (!name) {
-    error.value = 'Name is required'
+    formError.value = 'Name is required'
     return
   }
   if (colorState.value === false) {
-    error.value = 'Color must be a hex value like #fff or #ffffff'
+    formError.value = 'Color must be a hex value like #fff or #ffffff'
     return
   }
   submitting.value = true
-  error.value = ''
+  formError.value = ''
   try {
     const payload = {
       name,
@@ -147,7 +156,7 @@ async function submitCategory() {
     closeCategoryForm()
     await load()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to save'
+    formError.value = e instanceof Error ? e.message : 'Failed to save'
   } finally {
     submitting.value = false
   }
@@ -155,6 +164,7 @@ async function submitCategory() {
 
 function openDeleteModal() {
   if (!editingCategoryId.value) return
+  deleteError.value = ''
   showDeleteModal.value = true
 }
 
@@ -165,7 +175,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     return
   }
   deleting.value = true
-  error.value = ''
+  deleteError.value = ''
   try {
     await deleteCategory(id)
     hide('ok')
@@ -173,7 +183,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     closeCategoryForm()
     await load()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to delete'
+    deleteError.value = e instanceof Error ? e.message : 'Failed to delete'
   } finally {
     deleting.value = false
   }
@@ -246,6 +256,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 Use a hex color: #rgb or #rrggbb (e.g. #f00 or #ff0000).
               </BFormInvalidFeedback>
             </BFormGroup>
+            <BAlert v-if="formError" :model-value="true" variant="danger" class="mb-3">{{ formError }}</BAlert>
             <div class="d-flex justify-content-between align-items-center gap-2">
               <div class="d-flex gap-2">
                 <BButton
@@ -301,6 +312,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
         {{ deleteDescendants.length === 1 ? 'subcategory' : 'subcategories' }}:
         <strong>{{ deleteWarningNames }}</strong>. Their transactions will become uncategorized.
       </BAlert>
+      <BAlert v-if="deleteError" :model-value="true" variant="danger" class="mt-3 mb-0">{{ deleteError }}</BAlert>
       <template #footer="{ hide }">
         <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')">
           Cancel
