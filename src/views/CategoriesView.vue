@@ -291,7 +291,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                   @input="onPickColor"
                 />
               </div>
-              <BFormInvalidFeedback id="category-color-feedback" class="d-block" v-if="colorState === false" :state="colorState === false ? false : null">
+              <BFormInvalidFeedback id="category-color-feedback" :class="{ 'd-block': colorState === false }" :state="colorState === false ? false : null">
                 Use a hex color: #rgb or #rrggbb (e.g. #f00 or #ff0000).
               </BFormInvalidFeedback>
             </BFormGroup>
