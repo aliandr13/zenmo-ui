@@ -274,7 +274,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               <BFormInput id="category-name" v-model="form.name" required />
             </BFormGroup>
             <BFormGroup label="Color" label-for="category-color" class="mb-3">
-              <div class="input-group has-validation">
+              <div class="input-group">
                 <BFormInput
                   id="category-color"
                   v-model="form.color"
