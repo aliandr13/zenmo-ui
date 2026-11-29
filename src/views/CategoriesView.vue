@@ -40,6 +40,45 @@ const colorState = computed<boolean | null>(() => {
   return color ? COLOR_PATTERN.test(color) : null
 })
 
+/** Max subcategory names listed in the delete warning; the rest are summarised as "and N more". */
+const DELETE_WARNING_MAX_NAMES = 5
+
+/**
+ * Subcategories (at any depth) of the category being edited. The backend deletes them with it
+ * (`ON DELETE CASCADE`). `visited` guards against parent cycles created through the API.
+ */
+const deleteDescendants = computed<CategoryResponse[]>(() => {
+  const rootId = editingCategoryId.value
+  if (!rootId) return []
+  const byParent = new Map<string, CategoryResponse[]>()
+  for (const c of categories.value) {
+    if (!c.parentId) continue
+    const siblings = byParent.get(c.parentId) ?? []
+    siblings.push(c)
+    byParent.set(c.parentId, siblings)
+  }
+  const result: CategoryResponse[] = []
+  const visited = new Set([rootId])
+  const stack = [rootId]
+  while (stack.length) {
+    const id = stack.pop()!
+    for (const child of byParent.get(id) ?? []) {
+      if (visited.has(child.id)) continue
+      visited.add(child.id)
+      result.push(child)
+      stack.push(child.id)
+    }
+  }
+  return result
+})
+
+const deleteWarningNames = computed(() => {
+  const names = deleteDescendants.value.map((c) => c.name)
+  const shown = names.slice(0, DELETE_WARNING_MAX_NAMES).join(', ')
+  const rest = names.length - DELETE_WARNING_MAX_NAMES
+  return rest > 0 ? `${shown} and ${rest} more` : shown
+})
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -252,6 +291,16 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       <p class="mb-0">
         Are you sure you want to delete this category? This action cannot be undone.
       </p>
+      <BAlert
+        v-if="deleteDescendants.length"
+        :model-value="true"
+        variant="warning"
+        class="mt-3 mb-0"
+      >
+        This will also delete {{ deleteDescendants.length }}
+        {{ deleteDescendants.length === 1 ? 'subcategory' : 'subcategories' }}:
+        <strong>{{ deleteWarningNames }}</strong>. Their transactions will become uncategorized.
+      </BAlert>
       <template #footer="{ hide }">
         <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')">
           Cancel
