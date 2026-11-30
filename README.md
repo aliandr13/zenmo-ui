@@ -105,3 +105,7 @@ docker run --rm -p 3000:80 ghcr.io/<owner>/zenmo-ui:latest
 - Pinia (auth store)
 - API client with token refresh on 401: the access token is kept in memory only; the refresh token is an HttpOnly
   cookie set by the API (never readable by JavaScript), so the session survives page reloads
+
+## Workflow Test
+
+Temporary note added to verify the bot PR workflow. Safe to remove.
