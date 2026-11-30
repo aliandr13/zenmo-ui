@@ -15,10 +15,23 @@ import {
 /** Same rule as the backend (`CategoryRequest.COLOR_PATTERN`): `#rgb` or `#rrggbb`. */
 const COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 
+/** Random hue at fixed saturation/lightness, so generated colors are vivid and readable in both themes. */
+function randomColor(): string {
+  const h = Math.floor(Math.random() * 360)
+  const s = 0.65
+  const l = 0.55
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12
+    const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+    return Math.round(c * 255).toString(16).padStart(2, '0')
+  }
+  return `#${f(0)}${f(8)}${f(4)}`
+}
+
 function newCategoryForm() {
   return {
     name: '',
-    color: '',
+    color: randomColor(),
     /** Not editable in the UI yet, but sent back on update so PUT does not clear it. */
     parentId: undefined as string | undefined,
   }
@@ -44,6 +57,18 @@ const colorState = computed<boolean | null>(() => {
   const color = form.value.color.trim()
   return color ? COLOR_PATTERN.test(color) : null
 })
+
+/** Value for the native picker, which only accepts `#rrggbb`: expands `#rgb`; black if empty/invalid. */
+const pickerColor = computed(() => {
+  const color = form.value.color.trim()
+  if (!COLOR_PATTERN.test(color)) return '#000000'
+  if (color.length === 4) return `#${[...color.slice(1)].map((ch) => ch + ch).join('')}`.toLowerCase()
+  return color.toLowerCase()
+})
+
+function onPickColor(e: Event) {
+  form.value.color = (e.target as HTMLInputElement).value
+}
 
 /** Max subcategory names listed in the delete warning; the rest are summarised as "and N more". */
 const DELETE_WARNING_MAX_NAMES = 5
@@ -249,14 +274,25 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               <BFormInput id="category-name" v-model="form.name" required />
             </BFormGroup>
             <BFormGroup label="Color" label-for="category-color" class="mb-3">
-              <BFormInput
-                id="category-color"
-                v-model="form.color"
-                placeholder="e.g. #ff0000"
-                :state="colorState === false ? false : null"
-                aria-describedby="category-color-feedback"
-              />
-              <BFormInvalidFeedback id="category-color-feedback" :state="colorState === false ? false : null">
+              <div class="input-group">
+                <BFormInput
+                  id="category-color"
+                  v-model="form.color"
+                  placeholder="e.g. #ff0000"
+                  :state="colorState === false ? false : null"
+                  aria-describedby="category-color-feedback"
+                />
+                <input
+                  type="color"
+                  class="form-control form-control-color color-picker"
+                  :class="{ 'color-picker-unset': colorState !== true }"
+                  :value="pickerColor"
+                  title="Pick a color"
+                  aria-label="Pick a color"
+                  @input="onPickColor"
+                />
+              </div>
+              <BFormInvalidFeedback id="category-color-feedback" :class="{ 'd-block': colorState === false }" :state="colorState === false ? false : null">
                 Use a hex color: #rgb or #rrggbb (e.g. #f00 or #ff0000).
               </BFormInvalidFeedback>
             </BFormGroup>
@@ -341,6 +377,25 @@ async function confirmDelete(hide: (trigger?: string) => void) {
 }
 .category-table-row {
   cursor: pointer;
+}
+.color-picker {
+  flex: 0 0 3rem;
+}
+/* No (valid) color: hide the black fallback swatch and show a striped "unset" look instead. */
+.color-picker-unset {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--bs-secondary-bg),
+    var(--bs-secondary-bg) 4px,
+    var(--bs-body-bg) 4px,
+    var(--bs-body-bg) 8px
+  );
+}
+.color-picker-unset::-webkit-color-swatch {
+  opacity: 0;
+}
+.color-picker-unset::-moz-color-swatch {
+  opacity: 0;
 }
 .color-col {
   width: 2.5rem;
