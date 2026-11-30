@@ -69,7 +69,8 @@ export interface TxnRequest {
   accountId: string
   categoryId?: string
   transactionDate: string
-  postDate?: string
+  /** Required when `status` is POSTED; send `null` for PENDING. */
+  postDate: string | null
   amount: number
   currency: string
   description?: string
