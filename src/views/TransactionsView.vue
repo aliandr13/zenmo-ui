@@ -146,7 +146,10 @@ async function scrollToForm() {
   document.getElementById('transaction-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+// Ignored while a save/delete is in flight: when it finishes, submitTxn/confirmDelete reset the form and
+// editingTxnId, which would throw away the form the user just opened.
 async function openAddForm() {
+  if (submitting.value || deleting.value) return
   formError.value = ''
   editingTxnId.value = null
   form.value = newTxnForm()
@@ -155,6 +158,7 @@ async function openAddForm() {
 }
 
 async function openEditForm(t: TxnResponse) {
+  if (submitting.value || deleting.value) return
   formError.value = ''
   editingTxnId.value = t.id
   form.value = txnToForm(t)
