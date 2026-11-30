@@ -67,6 +67,8 @@ const categories = ref<CategoryResponse[]>([])
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
 const loading = ref(true)
 const error = ref('')
+/** Errors from the add/edit form (validation, Save, Delete) — shown inside the form card, where the user is. */
+const formError = ref('')
 const filters = ref({ accountId: '', fromDate: '', toDate: '' })
 const currentPage = ref(0)
 const pageSize = 20
@@ -145,7 +147,7 @@ async function scrollToForm() {
 }
 
 async function openAddForm() {
-  error.value = ''
+  formError.value = ''
   editingTxnId.value = null
   form.value = newTxnForm()
   showForm.value = true
@@ -153,7 +155,7 @@ async function openAddForm() {
 }
 
 async function openEditForm(t: TxnResponse) {
-  error.value = ''
+  formError.value = ''
   editingTxnId.value = t.id
   form.value = txnToForm(t)
   showForm.value = true
@@ -162,26 +164,27 @@ async function openEditForm(t: TxnResponse) {
 
 function closeTxnForm() {
   showForm.value = false
+  formError.value = ''
   editingTxnId.value = null
 }
 
 async function submitTxn() {
   if (!form.value.accountId) {
-    error.value = 'Select an account'
+    formError.value = 'Select an account'
     return
   }
   const magnitude = Math.abs(Number(form.value.amount) || 0)
   if (magnitude === 0) {
-    error.value = 'Amount must be greater than 0'
+    formError.value = 'Amount must be greater than 0'
     return
   }
   const posted = form.value.status === 'POSTED'
   if (posted && !form.value.postDate) {
-    error.value = 'Posted date is required for a posted transaction'
+    formError.value = 'Posted date is required for a posted transaction'
     return
   }
   submitting.value = true
-  error.value = ''
+  formError.value = ''
   const body: TxnRequest = {
     accountId: form.value.accountId,
     categoryId: form.value.categoryId || undefined,
@@ -207,7 +210,7 @@ async function submitTxn() {
     showForm.value = false
     await loadTxns()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to save'
+    formError.value = e instanceof Error ? e.message : 'Failed to save'
   } finally {
     submitting.value = false
   }
@@ -216,6 +219,7 @@ async function submitTxn() {
 function openDeleteModal() {
   if (!editingTxnId.value) return
   pendingDeleteId.value = editingTxnId.value
+  formError.value = ''
   showDeleteModal.value = true
 }
 
@@ -226,7 +230,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     return
   }
   deleting.value = true
-  error.value = ''
+  formError.value = ''
   try {
     await deleteTransaction(id)
     hide('ok')
@@ -234,7 +238,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     closeTxnForm()
     await loadTxns()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to delete'
+    formError.value = e instanceof Error ? e.message : 'Failed to delete'
   } finally {
     deleting.value = false
   }
@@ -355,6 +359,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       >
         <div class="card-body">
           <h2 class="h5 card-title">{{ editingTxnId ? 'Edit transaction' : 'New transaction' }}</h2>
+          <BAlert v-if="formError" :model-value="true" variant="danger" class="mb-3">{{ formError }}</BAlert>
           <BForm @submit.prevent="submitTxn" class="transaction-form">
             <BFormGroup label="Account *" label-for="txn-account" class="mb-3">
               <select id="txn-account" v-model="form.accountId" class="form-select" required>
@@ -504,6 +509,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       header-text-variant="white"
       header-close-class="btn-close-white"
     >
+      <BAlert v-if="formError" :model-value="true" variant="danger" class="mb-3">{{ formError }}</BAlert>
       <p class="mb-0">
         Are you sure you want to delete this transaction? This action cannot be undone.
       </p>
