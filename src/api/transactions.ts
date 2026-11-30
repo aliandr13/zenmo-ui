@@ -29,6 +29,13 @@ export function createTransaction(body: TxnRequest): Promise<TxnResponse> {
   })
 }
 
+export function updateTransaction(id: string, body: TxnRequest): Promise<TxnResponse> {
+  return apiJson<TxnResponse>(`/api/transactions/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
+}
+
 export function deleteTransaction(id: string): Promise<void> {
   return apiFetch(`/api/transactions/${id}`, { method: 'DELETE' }).then((res) => {
     if (!res.ok) return res.text().then((t) => { throw new Error(t || `HTTP ${res.status}`) })

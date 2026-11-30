@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
-import { listTransactions, createTransaction, deleteTransaction } from '@/api/transactions'
+import {
+  listTransactions,
+  createTransaction,
+  updateTransaction,
+  deleteTransaction,
+} from '@/api/transactions'
 import { listAccounts } from '@/api/accounts'
 import { listCategories } from '@/api/categories'
-import type { TxnResponse, TxnStatus } from '@/types/api'
+import type { TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
 import { formatMoney } from '@/composables/useAccountTableFormatters'
 import {
@@ -26,16 +31,34 @@ function localToday(): string {
 }
 
 function newTxnForm() {
+  const today = localToday()
   return {
     accountId: '',
     categoryId: '',
-    transactionDate: localToday(),
+    transactionDate: today,
+    /** Only used (and sent) when `status` is POSTED. */
+    postDate: today,
     kind: 'EXPENSE' as TxnKind,
     /** Entered as a positive number; the sign comes from `kind`. */
     amount: 0,
     description: '',
     status: 'POSTED' as TxnStatus,
     merchant: '',
+  }
+}
+
+function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
+  return {
+    accountId: t.accountId,
+    categoryId: t.categoryId ?? '',
+    transactionDate: t.transactionDate,
+    // Rows posted before ZEN-025 have no post date; prefill the transaction date so the form can be saved.
+    postDate: t.postDate ?? (t.status === 'POSTED' ? t.transactionDate : ''),
+    kind: t.amount < 0 ? 'EXPENSE' : 'INCOME',
+    amount: Math.abs(t.amount),
+    description: t.description ?? '',
+    status: t.status,
+    merchant: t.merchant ?? '',
   }
 }
 
@@ -49,6 +72,7 @@ const currentPage = ref(0)
 const pageSize = 20
 const showForm = ref(false)
 const form = ref(newTxnForm())
+const editingTxnId = ref<string | null>(null)
 const submitting = ref(false)
 const deleting = ref(false)
 const showDeleteModal = ref(false)
@@ -94,16 +118,51 @@ onMounted(() => {
 
 watch([filters, currentPage], () => loadTxns(), { deep: true })
 
-async function openAddForm() {
-  error.value = ''
-  form.value = newTxnForm()
-  showForm.value = true
+// The watchers below react to the user editing the open form; they skip the change caused by swapping in a new
+// form object (open add/edit), so a loaded transaction's dates are never overwritten.
+
+/** Keep the posted date following the transaction date while the user hasn't set it to something else. */
+watch(
+  () => [form.value, form.value.transactionDate] as const,
+  ([f, newDate], [oldF, oldDate]) => {
+    if (f === oldF && f.postDate === oldDate) f.postDate = newDate
+  },
+)
+
+/** Switching to Posted with no posted date: a new transaction defaults to its date, an edited one to today. */
+watch(
+  () => [form.value, form.value.status] as const,
+  ([f, status], [oldF]) => {
+    if (f === oldF && status === 'POSTED' && !f.postDate) {
+      f.postDate = editingTxnId.value ? localToday() : f.transactionDate
+    }
+  },
+)
+
+async function scrollToForm() {
   await nextTick()
   document.getElementById('transaction-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+async function openAddForm() {
+  error.value = ''
+  editingTxnId.value = null
+  form.value = newTxnForm()
+  showForm.value = true
+  await scrollToForm()
+}
+
+async function openEditForm(t: TxnResponse) {
+  error.value = ''
+  editingTxnId.value = t.id
+  form.value = txnToForm(t)
+  showForm.value = true
+  await scrollToForm()
+}
+
 function closeTxnForm() {
   showForm.value = false
+  editingTxnId.value = null
 }
 
 async function submitTxn() {
@@ -116,33 +175,47 @@ async function submitTxn() {
     error.value = 'Amount must be greater than 0'
     return
   }
+  const posted = form.value.status === 'POSTED'
+  if (posted && !form.value.postDate) {
+    error.value = 'Posted date is required for a posted transaction'
+    return
+  }
   submitting.value = true
   error.value = ''
+  const body: TxnRequest = {
+    accountId: form.value.accountId,
+    categoryId: form.value.categoryId || undefined,
+    transactionDate: form.value.transactionDate,
+    postDate: posted ? form.value.postDate : null,
+    amount: form.value.kind === 'EXPENSE' ? -magnitude : magnitude,
+    currency: formCurrency.value,
+    description: form.value.description.trim() || undefined,
+    status: form.value.status,
+    merchant: form.value.merchant || undefined,
+  }
   try {
-    await createTransaction({
-      accountId: form.value.accountId,
-      categoryId: form.value.categoryId || undefined,
-      transactionDate: form.value.transactionDate,
-      amount: form.value.kind === 'EXPENSE' ? -magnitude : magnitude,
-      currency: formCurrency.value,
-      description: form.value.description.trim() || undefined,
-      status: form.value.status,
-      merchant: form.value.merchant || undefined,
-    })
-    const keepAccountId = form.value.accountId
-    form.value = newTxnForm()
-    form.value.accountId = keepAccountId
+    if (editingTxnId.value) {
+      await updateTransaction(editingTxnId.value, body)
+      editingTxnId.value = null
+      form.value = newTxnForm()
+    } else {
+      await createTransaction(body)
+      const keepAccountId = form.value.accountId
+      form.value = newTxnForm()
+      form.value.accountId = keepAccountId
+    }
     showForm.value = false
     await loadTxns()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to create'
+    error.value = e instanceof Error ? e.message : 'Failed to save'
   } finally {
     submitting.value = false
   }
 }
 
-function openDeleteModal(id: string) {
-  pendingDeleteId.value = id
+function openDeleteModal() {
+  if (!editingTxnId.value) return
+  pendingDeleteId.value = editingTxnId.value
   showDeleteModal.value = true
 }
 
@@ -158,6 +231,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     await deleteTransaction(id)
     hide('ok')
     pendingDeleteId.value = null
+    closeTxnForm()
     await loadTxns()
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Failed to delete'
@@ -211,17 +285,25 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           <table class="table table-striped table-sm table-hover align-middle">
             <thead>
               <tr>
-                <th scope="col">Date</th>
+                <th scope="col">Transaction date</th>
+                <th scope="col">Posted date</th>
                 <th scope="col">Description</th>
                 <th scope="col">Merchant</th>
                 <th scope="col" class="text-end">Amount</th>
                 <th scope="col">Status</th>
-                <th scope="col" class="text-end"></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="t in page.content" :key="t.id">
+              <tr
+                v-for="t in page.content"
+                :key="t.id"
+                class="txn-table-row"
+                :class="{ 'table-active': editingTxnId === t.id }"
+                title="Click to edit"
+                @click="openEditForm(t)"
+              >
                 <td>{{ t.transactionDate }}</td>
+                <td>{{ t.postDate || '—' }}</td>
                 <td>{{ t.description || '—' }}</td>
                 <td>{{ t.merchant || '—' }}</td>
                 <td class="text-end">{{ formatMoney(t.amount, t.currency) }}</td>
@@ -232,17 +314,6 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                   >
                     {{ t.status }}
                   </span>
-                </td>
-                <td class="text-end">
-                  <BButton
-                    type="button"
-                    size="sm"
-                    variant="outline-danger"
-                    :disabled="deleting && pendingDeleteId === t.id"
-                    @click="openDeleteModal(t.id)"
-                  >
-                    Delete
-                  </BButton>
                 </td>
               </tr>
             </tbody>
@@ -283,7 +354,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
         class="card border mb-4"
       >
         <div class="card-body">
-          <h2 class="h5 card-title">New transaction</h2>
+          <h2 class="h5 card-title">{{ editingTxnId ? 'Edit transaction' : 'New transaction' }}</h2>
           <BForm @submit.prevent="submitTxn" class="transaction-form">
             <BFormGroup label="Account *" label-for="txn-account" class="mb-3">
               <select id="txn-account" v-model="form.accountId" class="form-select" required>
@@ -297,7 +368,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
             </BFormGroup>
-            <BFormGroup label="Date *" label-for="txn-date" class="mb-3">
+            <BFormGroup label="Transaction date *" label-for="txn-date" class="mb-3">
               <input
                 id="txn-date"
                 v-model="form.transactionDate"
@@ -374,23 +445,49 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               </div>
               <div class="form-text">Only posted transactions change the account balance.</div>
             </BFormGroup>
+            <BFormGroup
+              v-if="form.status === 'POSTED'"
+              label="Posted date *"
+              label-for="txn-post-date"
+              class="mb-3"
+            >
+              <input
+                id="txn-post-date"
+                v-model="form.postDate"
+                type="date"
+                :min="form.transactionDate"
+                required
+                class="form-control"
+              />
+            </BFormGroup>
             <BFormGroup label="Merchant" label-for="txn-merchant" class="mb-3">
               <BFormInput id="txn-merchant" v-model="form.merchant" />
             </BFormGroup>
             <BFormGroup label="Description" label-for="txn-description" class="mb-3">
               <BFormInput id="txn-description" v-model="form.description" />
             </BFormGroup>
-            <div class="d-flex gap-2 transaction-form-actions">
-              <BButton type="submit" variant="primary" :disabled="submitting">
-                {{ submitting ? 'Saving…' : 'Save' }}
-              </BButton>
+            <div class="d-flex justify-content-between align-items-center gap-2 transaction-form-actions">
+              <div class="d-flex gap-2">
+                <BButton type="submit" variant="primary" :disabled="submitting || deleting">
+                  {{ submitting ? 'Saving…' : 'Save' }}
+                </BButton>
+                <BButton
+                  type="button"
+                  variant="outline-secondary"
+                  :disabled="submitting || deleting"
+                  @click="closeTxnForm"
+                >
+                  Cancel
+                </BButton>
+              </div>
               <BButton
+                v-if="editingTxnId"
                 type="button"
-                variant="outline-secondary"
-                :disabled="submitting"
-                @click="closeTxnForm"
+                variant="outline-danger"
+                :disabled="submitting || deleting"
+                @click="openDeleteModal"
               >
-                Cancel
+                Delete
               </BButton>
             </div>
           </BForm>
@@ -428,5 +525,8 @@ async function confirmDelete(hide: (trigger?: string) => void) {
 }
 .transaction-form {
   max-width: 28rem;
+}
+.txn-table-row {
+  cursor: pointer;
 }
 </style>
