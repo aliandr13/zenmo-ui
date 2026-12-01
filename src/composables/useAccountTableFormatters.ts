@@ -24,8 +24,40 @@ export function formatMoney(value: number | undefined, currency: string): string
   }
 }
 
-export function currentBalanceCell(a: AccountResponse): string {
-  return formatMoney(a.currentBalance, a.currency)
+/**
+ * Balance without its sign; the sign is shown by color instead (see `balanceClass`).
+ * Credit balances are stored negative (owed), so they display as a red positive amount.
+ */
+export function formatBalanceAbs(value: number | undefined, currency: string): string {
+  if (value == null || Number.isNaN(value)) return formatMoney(value, currency)
+  return formatMoney(Math.abs(value), currency)
+}
+
+function currencyFractionDigits(currency: string): number {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2
+  } catch {
+    return 2
+  }
+}
+
+/**
+ * Sign of an amount as displayed: rounded to the currency's minor unit first, so floating-point noise from summing
+ * (e.g. -5.5e-17 for a total that nets to zero) counts as 0, not negative. Returns -1, 0 or 1 (0 for missing/NaN).
+ */
+export function displayedSign(value: number | undefined, currency: string): -1 | 0 | 1 {
+  if (value == null || Number.isNaN(value)) return 0
+  const factor = 10 ** currencyFractionDigits(currency)
+  const rounded = Math.round(value * factor) / factor
+  return rounded < 0 ? -1 : rounded > 0 ? 1 : 0
+}
+
+/** Bootstrap text class for a signed balance: red if negative, green if positive, none for zero/missing. */
+export function balanceClass(value: number | undefined, currency: string): string {
+  const sign = displayedSign(value, currency)
+  if (sign === 0) return ''
+  return sign < 0 ? 'text-danger' : 'text-success'
 }
 
 export function statementBalanceCell(a: AccountResponse): string {

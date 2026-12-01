@@ -10,7 +10,7 @@ import { listAccounts } from '@/api/accounts'
 import { listCategories } from '@/api/categories'
 import type { TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
-import { formatMoney } from '@/composables/useAccountTableFormatters'
+import SignedAmount from '@/components/SignedAmount.vue'
 import {
   BAlert,
   BButton,
@@ -314,7 +314,9 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <td>{{ t.postDate || '—' }}</td>
                 <td>{{ t.description || '—' }}</td>
                 <td>{{ t.merchant || '—' }}</td>
-                <td class="text-end">{{ formatMoney(t.amount, t.currency) }}</td>
+                <td class="text-end">
+                  <SignedAmount :value="t.amount" :currency="t.currency" negative-label="expense" />
+                </td>
                 <td>
                   <span
                     class="badge"

@@ -17,10 +17,12 @@ import {
   totalsLiquidByCurrency,
   totalsCreditStatementByCurrency,
   creditUtilizationPercentByCurrency,
+  currencyTotalEntries,
   formatCurrencyTotals,
   formatUtilizationLines,
 } from '@/composables/useDashboardSummaries'
 import { BAlert } from 'bootstrap-vue-next'
+import SignedAmount from '@/components/SignedAmount.vue'
 
 const isNarrowViewport = useNarrowViewport()
 const accounts = ref<AccountResponse[]>([])
@@ -29,8 +31,8 @@ const error = ref('')
 
 const nearestClosing = computed(() => nearestClosingAccount(accounts.value))
 const nearestDue = computed(() => nearestPaymentDueAccount(accounts.value))
-const checkingCashLines = computed(() => formatCurrencyTotals(totalsCheckingCashByCurrency(accounts.value)))
-const liquidLines = computed(() => formatCurrencyTotals(totalsLiquidByCurrency(accounts.value)))
+const checkingCashLines = computed(() => currencyTotalEntries(totalsCheckingCashByCurrency(accounts.value)))
+const liquidLines = computed(() => currencyTotalEntries(totalsLiquidByCurrency(accounts.value)))
 const creditStatementLines = computed(() => formatCurrencyTotals(totalsCreditStatementByCurrency(accounts.value)))
 const utilizationLines = computed(() => formatUtilizationLines(creditUtilizationPercentByCurrency(accounts.value)))
 
@@ -125,7 +127,9 @@ onMounted(async () => {
             <div class="card-body">
               <p class="text-muted small text-start mb-3">Sum of current balances (checking and cash).</p>
               <ul v-if="checkingCashLines.length" class="list-unstyled mt-3 mb-4">
-                <li v-for="(line, i) in checkingCashLines" :key="i">{{ line }}</li>
+                <li v-for="line in checkingCashLines" :key="line.currency">
+                  <SignedAmount :value="line.total" :currency="line.currency" />
+                </li>
               </ul>
               <p v-else class="text-muted small mb-0">No checking or cash accounts.</p>
             </div>
@@ -155,7 +159,9 @@ onMounted(async () => {
             <div class="card-body">
               <p class="text-muted small text-start mb-3">Checking, cash, and savings (current balance).</p>
               <ul v-if="liquidLines.length" class="list-unstyled mt-3 mb-4">
-                <li v-for="(line, i) in liquidLines" :key="i">{{ line }}</li>
+                <li v-for="line in liquidLines" :key="line.currency">
+                  <SignedAmount :value="line.total" :currency="line.currency" />
+                </li>
               </ul>
               <p v-else class="text-muted small mb-0">No checking, cash, or savings accounts.</p>
             </div>
