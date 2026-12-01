@@ -159,3 +159,25 @@ export function closingCell(a: AccountResponse, compact = false): string {
   if (a.type !== 'CREDIT' || a.closingDay == null) return '—'
   return formatNextDayOfMonth(a.closingDay, compact)
 }
+
+/** Display order of account types in account pickers: credit first, savings last. */
+const PICKER_TYPE_ORDER: Record<AccountType, number> = {
+  CREDIT: 0,
+  CHECKING: 1,
+  CASH: 2,
+  SAVINGS: 3,
+}
+
+/** Picker label that tells apart accounts with the same name, e.g. "AmEx - Credit". */
+export function accountOptionLabel(a: Pick<AccountResponse, 'name' | 'type'>): string {
+  return `${a.name} - ${typeLabel(a.type)}`
+}
+
+/** Accounts ordered for pickers: by type (Credit, Checking, Cash, Savings), then by name. Returns a new array. */
+export function sortAccountsForPicker<T extends Pick<AccountResponse, 'name' | 'type'>>(accounts: T[]): T[] {
+  return [...accounts].sort(
+    (a, b) =>
+      (PICKER_TYPE_ORDER[a.type] ?? 99) - (PICKER_TYPE_ORDER[b.type] ?? 99) ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+  )
+}

@@ -11,6 +11,7 @@ import { listCategories } from '@/api/categories'
 import type { TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
+import { accountOptionLabel, sortAccountsForPicker } from '@/composables/useAccountTableFormatters'
 import {
   BAlert,
   BButton,
@@ -63,6 +64,8 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
 }
 
 const accounts = ref<AccountResponse[]>([])
+/** Accounts for the dropdowns: Credit, Checking, Cash, Savings, then by name (ZEN-040). */
+const pickerAccounts = computed(() => sortAccountsForPicker(accounts.value))
 const categories = ref<CategoryResponse[]>([])
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
 const loading = ref(true)
@@ -267,7 +270,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           aria-label="Filter by account"
         >
           <option value="">All accounts</option>
-          <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+          <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
         </select>
         <input
           v-model="filters.fromDate"
@@ -370,7 +373,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <BFormGroup label="Account *" label-for="txn-account" class="mb-3">
               <select id="txn-account" v-model="form.accountId" class="form-select" required>
                 <option value="">Select</option>
-                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
               </select>
             </BFormGroup>
             <BFormGroup label="Category" label-for="txn-category" class="mb-3">
