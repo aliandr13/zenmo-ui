@@ -573,9 +573,6 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
         <div class="card-body">
           <h2 class="h5 card-title">{{ editingAccountId ? 'Edit account' : 'New account' }}</h2>
           <BForm @submit.prevent="submitAccount" class="account-form">
-            <BFormGroup label="Name" label-for="acc-name" class="mb-3">
-              <BFormInput id="acc-name" v-model="form.name" required />
-            </BFormGroup>
             <BFormGroup label="Type" label-for="acc-type" class="mb-3">
               <select
                 id="acc-type"
@@ -589,6 +586,9 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                 <option value="CASH">Cash</option>
                 <option value="SAVINGS">Savings</option>
               </select>
+            </BFormGroup>
+            <BFormGroup label="Name" label-for="acc-name" class="mb-3">
+              <BFormInput id="acc-name" v-model="form.name" required />
             </BFormGroup>
             <BFormGroup label="Currency (3 letters)" label-for="acc-currency" class="mb-3">
               <BFormInput id="acc-currency" v-model="form.currency" maxlength="3" required />
