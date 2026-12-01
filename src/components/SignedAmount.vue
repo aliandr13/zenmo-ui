@@ -6,13 +6,24 @@ import { balanceClass, formatBalanceAbs } from '@/composables/useAccountTableFor
  * Signed money amount shown without the minus sign: red when negative, green when positive.
  * Negative amounts keep a screen-reader / tooltip hint so the sign isn't conveyed by color alone.
  */
-const props = defineProps<{ value: number | undefined; currency: string }>()
+const props = withDefaults(
+  defineProps<{
+    value: number | undefined
+    currency: string
+    /** What a negative amount means here, e.g. "negative (owed)" for balances, "expense" for transactions. */
+    negativeLabel?: string
+  }>(),
+  { negativeLabel: 'negative (owed)' },
+)
 
 const isNegative = computed(() => props.value != null && props.value < 0)
+const negativeTitle = computed(() => props.negativeLabel.charAt(0).toUpperCase() + props.negativeLabel.slice(1))
 </script>
 
 <template>
-  <span :class="balanceClass(value)" :title="isNegative ? 'Negative (owed)' : undefined"
-    >{{ formatBalanceAbs(value, currency) }}<span v-if="isNegative" class="visually-hidden"> (negative)</span></span
+  <span :class="balanceClass(value)" :title="isNegative ? negativeTitle : undefined"
+    >{{ formatBalanceAbs(value, currency) }}<span v-if="isNegative" class="visually-hidden">
+      ({{ negativeLabel }})</span
+    ></span
   >
 </template>
