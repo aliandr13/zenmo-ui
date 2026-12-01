@@ -11,6 +11,7 @@ import { listCategories } from '@/api/categories'
 import type { TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
+import { accountOptionLabel, sortAccountsForPicker } from '@/composables/useAccountTableFormatters'
 import {
   BAlert,
   BButton,
@@ -63,12 +64,21 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
 }
 
 const accounts = ref<AccountResponse[]>([])
+/** Accounts for the dropdowns: Credit, Checking, Cash, Savings, then by name (ZEN-040). */
+const pickerAccounts = computed(() => sortAccountsForPicker(accounts.value))
+const accountLabelById = computed(() => new Map(accounts.value.map((a) => [a.id, accountOptionLabel(a)])))
+/** Account column label, e.g. "AmEx - Credit"; "Unknown account" if it isn't in the loaded list. */
+function accountLabel(accountId: string): string {
+  return accountLabelById.value.get(accountId) ?? 'Unknown account'
+}
 const categories = ref<CategoryResponse[]>([])
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
 const loading = ref(true)
 const error = ref('')
 /** Errors from the add/edit form (validation, Save, Delete) — shown inside the form card, where the user is. */
 const formError = ref('')
+/** Set when accounts/categories fail to load; shown as a warning that survives transaction reloads. */
+const lookupError = ref('')
 const filters = ref({ accountId: '', fromDate: '', toDate: '' })
 const currentPage = ref(0)
 const pageSize = 20
@@ -90,8 +100,12 @@ async function loadAccountsAndCategories() {
     const [a, c] = await Promise.all([listAccounts(), listCategories()])
     accounts.value = a
     categories.value = c
-  } catch {
-    /* ignore */
+  } catch (e) {
+    // Own ref, not `error`: loadTxns() clears `error` on every filter/page change.
+    lookupError.value =
+      'Could not load accounts and categories' +
+      (e instanceof Error && e.message ? ` (${e.message})` : '') +
+      '. Account names and the account and category lists are unavailable; reload the page to try again.'
   }
 }
 
@@ -257,6 +271,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     </div>
 
     <BAlert v-if="error" :model-value="true" variant="danger" class="mb-3">{{ error }}</BAlert>
+    <BAlert v-if="lookupError" :model-value="true" variant="warning" class="mb-3">{{ lookupError }}</BAlert>
 
     <div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3 transactions-toolbar">
       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -267,7 +282,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           aria-label="Filter by account"
         >
           <option value="">All accounts</option>
-          <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+          <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
         </select>
         <input
           v-model="filters.fromDate"
@@ -295,6 +310,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               <tr>
                 <th scope="col">Transaction date</th>
                 <th scope="col">Posted date</th>
+                <th scope="col">Account</th>
                 <th scope="col">Description</th>
                 <th scope="col">Merchant</th>
                 <th scope="col" class="text-end">Amount</th>
@@ -312,6 +328,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               >
                 <td>{{ t.transactionDate }}</td>
                 <td>{{ t.postDate || '—' }}</td>
+                <td>{{ accountLabel(t.accountId) }}</td>
                 <td>{{ t.description || '—' }}</td>
                 <td>{{ t.merchant || '—' }}</td>
                 <td class="text-end">
@@ -370,7 +387,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <BFormGroup label="Account *" label-for="txn-account" class="mb-3">
               <select id="txn-account" v-model="form.accountId" class="form-select" required>
                 <option value="">Select</option>
-                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
               </select>
             </BFormGroup>
             <BFormGroup label="Category" label-for="txn-category" class="mb-3">
