@@ -35,12 +35,22 @@ npm run build
 npm run preview   # preview production build
 ```
 
+## Versioning
+
+The app version is `version` in `package.json`. Vite injects it at build time as `__APP_VERSION__` (`define` in
+`vite.config.ts`), and the app shows it in the footer of every signed-in page (e.g. "Zenmo v0.0.1"). Bump the patch
+part once per backlog item, as the last change on the feature branch:
+
+```bash
+npm version patch --no-git-tag-version   # updates package.json and package-lock.json, no git tag
+```
+
 ## Docker
 
 The `Dockerfile` is a two-stage build: **Node 22.23** (`node:22.23-alpine`) runs `npm ci` and `npm run build`; **Caddy 2** serves the static `dist` output from `/srv` with SPA routing (`try_files` → `index.html`), `encode gzip`, cache headers for common static extensions, and **reverse-proxies `/api/*`** to the Compose service `api:8080` so the browser can use one origin.
 
 - Default config ([`caddy/Caddyfile`](caddy/Caddyfile)): **HTTP on port 80** only (good for local Compose).
-- Production example ([`caddy/Caddyfile.production`](caddy/Caddyfile.production)): **HTTPS** for `zenmo.fyi` with **Let’s Encrypt** (automatic). Mount it over `/etc/caddy/Caddyfile` on the container, publish **443**, open firewall **80** and **443**, and set **`CADDY_ACME_EMAIL`** for ACME account contact (recommended). Certificate and renewal state persist in Caddy’s **`/data`** volume (the root [`docker-compose.yml`](../docker-compose.yml) mounts **`caddy_data`** there).
+- Production example ([`caddy/Caddyfile.production`](caddy/Caddyfile.production)): **HTTPS** for `zenmo.fyi` with **Let’s Encrypt** (automatic). Mount it over `/etc/caddy/Caddyfile` on the container, publish **443**, open firewall **80** and **443**, and set **`CADDY_ACME_EMAIL`** for ACME account contact (recommended). Certificate and renewal state persist in Caddy’s **`/data`** volume (the full-stack `docker-compose.yml` in `zenmo-back` mounts **`caddy_data`** there).
 
 `VITE_API_URL` is a **build-time** argument (Vite embeds it in the bundle). Change it only by rebuilding the image.
 
@@ -62,9 +72,9 @@ docker build -t zenmo-ui --build-arg VITE_API_URL=https://api.example.com .
 docker run --rm -p 8080:80 zenmo-ui
 ```
 
-### Monorepo stack (Zenmo root)
+### Full stack (`zenmo-back` Compose)
 
-The root [`docker-compose.yml`](../docker-compose.yml) runs the **zenmo-ui** image from GHCR. For same-origin `/api`, that image must be built with **`VITE_API_URL=relative`** (see the Actions variable above). Compose maps **`HTTP_PORT`** (default **80**) and **`HTTPS_PORT`** (default **443**) to Caddy and keeps the API **internal** (reachable only via `/api` on the UI ports). Override the build arg when building the image if you do not use the bundled proxy:
+The `docker-compose.yml` in the `zenmo-back` repository (run `docker compose` from `zenmo-back/`) runs the **zenmo-ui** image from GHCR. For same-origin `/api`, that image must be built with **`VITE_API_URL=relative`** (see the Actions variable above). Compose maps **`HTTP_PORT`** (default **80**) and **`HTTPS_PORT`** (default **443**) to Caddy and keeps the API **internal** (reachable only via `/api` on the UI ports). Override the build arg when building the image if you do not use the bundled proxy:
 
 ```bash
 HTTP_PORT=8080 docker compose up --build
@@ -74,7 +84,7 @@ HTTP_PORT=8080 docker compose up --build
 
 ```yaml
 # under ui.volumes:
-#   - ./zenmo-ui/caddy/Caddyfile.production:/etc/caddy/Caddyfile:ro
+#   - ../zenmo-ui/caddy/Caddyfile.production:/etc/caddy/Caddyfile:ro
 ```
 
 ```bash
@@ -105,7 +115,3 @@ docker run --rm -p 3000:80 ghcr.io/<owner>/zenmo-ui:latest
 - Pinia (auth store)
 - API client with token refresh on 401: the access token is kept in memory only; the refresh token is an HttpOnly
   cookie set by the API (never readable by JavaScript), so the session survives page reloads
-
-## Workflow Test
-
-Temporary note added to verify the bot PR workflow. Safe to remove.
