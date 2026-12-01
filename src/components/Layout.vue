@@ -14,6 +14,8 @@ import {
   BButton,
 } from 'bootstrap-vue-next'
 
+const appVersion = __APP_VERSION__
+
 const router = useRouter()
 const auth = useAuthStore()
 const themeStore = useThemeStore()
@@ -72,6 +74,7 @@ function setTheme(mode: 'light' | 'dark' | 'system') {
     <main class="main container py-4">
       <router-view />
     </main>
+    <footer class="text-center text-body-secondary small py-2">Zenmo v{{ appVersion }}</footer>
   </div>
 </template>
 
