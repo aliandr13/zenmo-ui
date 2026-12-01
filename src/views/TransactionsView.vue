@@ -67,9 +67,9 @@ const accounts = ref<AccountResponse[]>([])
 /** Accounts for the dropdowns: Credit, Checking, Cash, Savings, then by name (ZEN-040). */
 const pickerAccounts = computed(() => sortAccountsForPicker(accounts.value))
 const accountLabelById = computed(() => new Map(accounts.value.map((a) => [a.id, accountOptionLabel(a)])))
-/** Account column label, e.g. "AmEx - Credit"; "—" if the account isn't loaded. */
+/** Account column label, e.g. "AmEx - Credit"; "Unknown account" if it isn't in the loaded list. */
 function accountLabel(accountId: string): string {
-  return accountLabelById.value.get(accountId) ?? '—'
+  return accountLabelById.value.get(accountId) ?? 'Unknown account'
 }
 const categories = ref<CategoryResponse[]>([])
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
@@ -77,6 +77,8 @@ const loading = ref(true)
 const error = ref('')
 /** Errors from the add/edit form (validation, Save, Delete) — shown inside the form card, where the user is. */
 const formError = ref('')
+/** Set when accounts/categories fail to load; shown as a warning that survives transaction reloads. */
+const lookupError = ref('')
 const filters = ref({ accountId: '', fromDate: '', toDate: '' })
 const currentPage = ref(0)
 const pageSize = 20
@@ -98,8 +100,12 @@ async function loadAccountsAndCategories() {
     const [a, c] = await Promise.all([listAccounts(), listCategories()])
     accounts.value = a
     categories.value = c
-  } catch {
-    /* ignore */
+  } catch (e) {
+    // Own ref, not `error`: loadTxns() clears `error` on every filter/page change.
+    lookupError.value =
+      'Could not load accounts and categories' +
+      (e instanceof Error && e.message ? ` (${e.message})` : '') +
+      '. Account names and the account and category lists are unavailable; reload the page to try again.'
   }
 }
 
@@ -265,6 +271,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     </div>
 
     <BAlert v-if="error" :model-value="true" variant="danger" class="mb-3">{{ error }}</BAlert>
+    <BAlert v-if="lookupError" :model-value="true" variant="warning" class="mb-3">{{ lookupError }}</BAlert>
 
     <div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3 transactions-toolbar">
       <div class="d-flex flex-wrap align-items-center gap-2">
