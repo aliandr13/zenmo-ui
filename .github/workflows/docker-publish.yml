@@ -73,6 +73,16 @@ jobs:
     permissions:
       packages: write
     steps:
+      # One-off: removes the untagged child/attestation versions left by older pushes built with
+      # provenance. A no-op once those are gone (provenance is off); safe to delete later.
+      - name: Delete untagged UI image versions
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: zenmo-ui
+          package-type: container
+          min-versions-to-keep: 0
+          delete-only-untagged-versions: true
+
       - name: Prune old UI image versions
         uses: actions/delete-package-versions@v5
         with:
