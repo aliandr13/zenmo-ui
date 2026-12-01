@@ -24,8 +24,19 @@ export function formatMoney(value: number | undefined, currency: string): string
   }
 }
 
-export function currentBalanceCell(a: AccountResponse): string {
-  return formatMoney(a.currentBalance, a.currency)
+/**
+ * Balance without its sign; the sign is shown by color instead (see `balanceClass`).
+ * Credit balances are stored negative (owed), so they display as a red positive amount.
+ */
+export function formatBalanceAbs(value: number | undefined, currency: string): string {
+  if (value == null || Number.isNaN(value)) return formatMoney(value, currency)
+  return formatMoney(Math.abs(value), currency)
+}
+
+/** Bootstrap text class for a signed balance: red if negative, green if positive, none for zero/missing. */
+export function balanceClass(value: number | undefined): string {
+  if (value == null || Number.isNaN(value) || value === 0) return ''
+  return value < 0 ? 'text-danger' : 'text-success'
 }
 
 export function statementBalanceCell(a: AccountResponse): string {

@@ -93,12 +93,15 @@ export function creditUtilizationPercentByCurrency(accounts: AccountResponse[]):
   return out
 }
 
+/** Per-currency totals as `{ currency, total }`, sorted by currency code (for signed/colored display). */
+export function currencyTotalEntries(totals: Map<string, number>): { currency: string; total: number }[] {
+  return [...totals.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, total]) => ({ currency, total }))
+}
+
 export function formatCurrencyTotals(totals: Map<string, number>): string[] {
-  const lines: string[] = []
-  for (const [currency, total] of [...totals.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    lines.push(formatMoney(total, currency))
-  }
-  return lines
+  return currencyTotalEntries(totals).map(({ currency, total }) => formatMoney(total, currency))
 }
 
 export function formatUtilizationLines(util: Map<string, number>): string[] {

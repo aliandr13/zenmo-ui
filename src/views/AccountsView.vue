@@ -4,7 +4,6 @@ import { listAccounts, createAccount, updateAccount, deleteAccount } from '@/api
 import type { AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
-  currentBalanceCell,
   daysUntilClosingDay,
   daysUntilPaymentDue,
   dueCell,
@@ -13,6 +12,7 @@ import {
   statementBalanceCell,
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
+import SignedAmount from '@/components/SignedAmount.vue'
 import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
 
 const isNarrowViewport = useNarrowViewport()
@@ -289,7 +289,9 @@ async function submitAccount() {
     statementBalance,
     paymentDueDay: form.value.type === 'CREDIT' ? form.value.paymentDueDay : undefined,
     closingDay: form.value.type === 'CREDIT' ? form.value.closingDay : undefined,
-    currentBalance: bal,
+    // Credit balances are stored negative (owed). On create the user enters the owed amount as a positive number,
+    // so flip the sign; the edit form shows and sends the stored value as is.
+    currentBalance: !editingAccountId.value && form.value.type === 'CREDIT' ? -bal : bal,
   }
   try {
     const id = editingAccountId.value
@@ -438,7 +440,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   @click="openEditForm(a)"
                 >
                   <td>{{ a.name }}</td>
-                  <td>{{ currentBalanceCell(a) }}</td>
+                  <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                   <td>{{ utilizationCell(creditUtilization(a)) }}</td>
                   <td>{{ statementBalanceCell(a) }}</td>
                   <td :class="paymentDueUrgencyClass(a)">{{ dueCell(a, isNarrowViewport) }}</td>
@@ -446,7 +448,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                 </tr>
                 <tr class="fw-semibold table-group-divider">
                   <th scope="row">Total</th>
-                  <td>{{ formatMoney(creditCurrentBalanceTotal, creditTotalCurrency) }}</td>
+                  <td><SignedAmount :value="creditCurrentBalanceTotal" :currency="creditTotalCurrency" /></td>
                   <td>{{ utilizationCell(creditUtilizationTotal) }}</td>
                   <td>{{ formatMoney(creditStatementBalanceTotal, creditTotalCurrency) }}</td>
                   <td></td>
@@ -498,11 +500,11 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   @click="openEditForm(a)"
                 >
                   <td>{{ a.name }}</td>
-                  <td>{{ currentBalanceCell(a) }}</td>
+                  <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
                   <th scope="row">Total</th>
-                  <td>{{ formatMoney(checkingCurrentBalanceTotal, checkingTotalCurrency) }}</td>
+                  <td><SignedAmount :value="checkingCurrentBalanceTotal" :currency="checkingTotalCurrency" /></td>
                 </tr>
               </tbody>
             </table>
@@ -550,11 +552,11 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   @click="openEditForm(a)"
                 >
                   <td>{{ a.name }}</td>
-                  <td>{{ currentBalanceCell(a) }}</td>
+                  <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
                   <th scope="row">Total</th>
-                  <td>{{ formatMoney(savingsCurrentBalanceTotal, savingsTotalCurrency) }}</td>
+                  <td><SignedAmount :value="savingsCurrentBalanceTotal" :currency="savingsTotalCurrency" /></td>
                 </tr>
               </tbody>
             </table>
@@ -600,8 +602,11 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                 required
                 class="form-control"
               />
-              <div v-if="form.type === 'CREDIT'" class="form-text">
-                Enter the amount owed as a negative number (e.g. -200 = you owe 200).
+              <div v-if="form.type === 'CREDIT' && !editingAccountId" class="form-text">
+                Enter the amount you owe (e.g. 200 = you owe 200).
+              </div>
+              <div v-else-if="form.type === 'CREDIT'" class="form-text">
+                Owed amounts are negative (e.g. -200 = you owe 200).
               </div>
             </BFormGroup>
             <BFormGroup
