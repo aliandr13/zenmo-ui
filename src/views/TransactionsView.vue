@@ -66,6 +66,11 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
 const accounts = ref<AccountResponse[]>([])
 /** Accounts for the dropdowns: Credit, Checking, Cash, Savings, then by name (ZEN-040). */
 const pickerAccounts = computed(() => sortAccountsForPicker(accounts.value))
+const accountLabelById = computed(() => new Map(accounts.value.map((a) => [a.id, accountOptionLabel(a)])))
+/** Account column label, e.g. "AmEx - Credit"; "—" if the account isn't loaded. */
+function accountLabel(accountId: string): string {
+  return accountLabelById.value.get(accountId) ?? '—'
+}
 const categories = ref<CategoryResponse[]>([])
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
 const loading = ref(true)
@@ -298,6 +303,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               <tr>
                 <th scope="col">Transaction date</th>
                 <th scope="col">Posted date</th>
+                <th scope="col">Account</th>
                 <th scope="col">Description</th>
                 <th scope="col">Merchant</th>
                 <th scope="col" class="text-end">Amount</th>
@@ -315,6 +321,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               >
                 <td>{{ t.transactionDate }}</td>
                 <td>{{ t.postDate || '—' }}</td>
+                <td>{{ accountLabel(t.accountId) }}</td>
                 <td>{{ t.description || '—' }}</td>
                 <td>{{ t.merchant || '—' }}</td>
                 <td class="text-end">
