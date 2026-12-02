@@ -1,21 +1,27 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { listAccounts, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
 import type { AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
+  creditUtilization,
   daysUntilClosingDay,
   daysUntilPaymentDue,
   dueCell,
   formatMoney,
   paymentDueUrgencyClass,
   statementBalanceCell,
+  utilizationCell,
+  utilizationValue,
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
 import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
 
 const isNarrowViewport = useNarrowViewport()
+const route = useRoute()
+const router = useRouter()
 
 function newAccountForm() {
   return {
@@ -71,26 +77,6 @@ function compareNullableNum(
   if (nb === null) return -1
   const cmp = na - nb
   return dir === 'asc' ? cmp : -cmp
-}
-
-function utilizationValue(currentBalance: number | undefined, creditLimit: number | undefined): number | null {
-  const limit = Number(creditLimit)
-  if (!Number.isFinite(limit) || limit === 0) return null
-  // Credit balances are negative when money is owed (-200 = 200 owed), so owed = -balance.
-  const owed = -(Number(currentBalance) || 0)
-  return owed / limit
-}
-
-function creditUtilization(a: AccountResponse): number | null {
-  return utilizationValue(a.currentBalance, a.creditLimit)
-}
-
-function utilizationCell(value: number | null): string {
-  if (value == null || Number.isNaN(value)) return '—'
-  return new Intl.NumberFormat(undefined, {
-    style: 'percent',
-    maximumFractionDigits: 1,
-  }).format(value)
 }
 
 function sortCreditRows(list: AccountResponse[], key: CreditSortKey, dir: SortDir): AccountResponse[] {
@@ -218,7 +204,22 @@ async function load() {
   }
 }
 
-onMounted(load)
+/** `/accounts?edit=<id>` (the "Edit account" link on the Transactions page) opens that account's edit form. */
+async function openEditFromQuery() {
+  const id = route.query.edit
+  if (typeof id !== 'string' || !id) return
+  // Drop the parameter so a reload or Back doesn't reopen the form.
+  const query = { ...route.query }
+  delete query.edit
+  await router.replace({ query })
+  const account = accounts.value.find((a) => a.id === id)
+  if (account) await openEditForm(account)
+}
+
+onMounted(async () => {
+  await load()
+  await openEditFromQuery()
+})
 
 async function openAddForm() {
   editingAccountId.value = null

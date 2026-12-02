@@ -69,6 +69,35 @@ export function limitCell(a: AccountResponse): string {
   return formatMoney(a.creditLimit, a.currency)
 }
 
+/** Utilization as a fraction (0.25 = 25%) of a credit limit; null when there is no usable limit. */
+export function utilizationValue(currentBalance: number | undefined, creditLimit: number | undefined): number | null {
+  const limit = Number(creditLimit)
+  if (!Number.isFinite(limit) || limit === 0) return null
+  // Credit balances are negative when money is owed (-200 = 200 owed), so owed = -balance.
+  const owed = -(Number(currentBalance) || 0)
+  return owed / limit
+}
+
+/** Utilization of one credit account, from its current balance; null if it has no limit. */
+export function creditUtilization(a: AccountResponse): number | null {
+  if (a.type !== 'CREDIT') return null
+  return utilizationValue(a.currentBalance, a.creditLimit)
+}
+
+export function utilizationCell(value: number | null): string {
+  if (value == null || Number.isNaN(value)) return '—'
+  return new Intl.NumberFormat(undefined, {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  }).format(value)
+}
+
+/** Credit still available: limit minus what is owed (balance is negative when owed); null if not credit/no limit. */
+export function availableCredit(a: AccountResponse): number | null {
+  if (a.type !== 'CREDIT' || a.creditLimit == null) return null
+  return a.creditLimit + (Number(a.currentBalance) || 0)
+}
+
 function calendarDaysBetweenUtc(
   y1: number,
   m1: number,

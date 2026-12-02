@@ -49,6 +49,8 @@ export interface AccountResponse {
   closingDay?: number
   archived: boolean
   createdAt: string
+  /** Sum of the account's PENDING transactions (0 when none); not included in `currentBalance`. */
+  pendingTotal?: number
 }
 
 export interface CategoryRequest {
