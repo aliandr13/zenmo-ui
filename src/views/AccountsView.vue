@@ -242,6 +242,11 @@ async function openEditForm(a: AccountResponse) {
   document.getElementById('account-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+/** A row opens the account's transactions with its summary card; editing is the card's "Edit account" button. */
+function showTransactions(a: AccountResponse) {
+  router.push({ name: 'Transactions', query: { accountId: a.id } })
+}
+
 function closeAccountForm() {
   showForm.value = false
   editingAccountId.value = null
@@ -437,16 +442,10 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   :key="a.id"
                   class="account-table-row"
                   :class="{ 'table-active': selectedAccountId === a.id }"
-                  title="Click to edit"
-                  @click="openEditForm(a)"
+                  title="Show transactions"
+                  @click="showTransactions(a)"
                 >
-                  <td>
-                    <RouterLink
-                      :to="{ name: 'Transactions', query: { accountId: a.id } }"
-                      title="Show transactions"
-                      @click.stop
-                    >{{ a.name }}</RouterLink>
-                  </td>
+                  <td>{{ a.name }}</td>
                   <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                   <td>{{ utilizationCell(creditUtilization(a)) }}</td>
                   <td>{{ statementBalanceCell(a) }}</td>
@@ -503,16 +502,10 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   :key="a.id"
                   class="account-table-row"
                   :class="{ 'table-active': selectedAccountId === a.id }"
-                  title="Click to edit"
-                  @click="openEditForm(a)"
+                  title="Show transactions"
+                  @click="showTransactions(a)"
                 >
-                  <td>
-                    <RouterLink
-                      :to="{ name: 'Transactions', query: { accountId: a.id } }"
-                      title="Show transactions"
-                      @click.stop
-                    >{{ a.name }}</RouterLink>
-                  </td>
+                  <td>{{ a.name }}</td>
                   <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
@@ -561,16 +554,10 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   :key="a.id"
                   class="account-table-row"
                   :class="{ 'table-active': selectedAccountId === a.id }"
-                  title="Click to edit"
-                  @click="openEditForm(a)"
+                  title="Show transactions"
+                  @click="showTransactions(a)"
                 >
-                  <td>
-                    <RouterLink
-                      :to="{ name: 'Transactions', query: { accountId: a.id } }"
-                      title="Show transactions"
-                      @click.stop
-                    >{{ a.name }}</RouterLink>
-                  </td>
+                  <td>{{ a.name }}</td>
                   <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
