@@ -440,7 +440,13 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   title="Click to edit"
                   @click="openEditForm(a)"
                 >
-                  <td>{{ a.name }}</td>
+                  <td>
+                    <RouterLink
+                      :to="{ name: 'Transactions', query: { accountId: a.id } }"
+                      title="Show transactions"
+                      @click.stop
+                    >{{ a.name }}</RouterLink>
+                  </td>
                   <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                   <td>{{ utilizationCell(creditUtilization(a)) }}</td>
                   <td>{{ statementBalanceCell(a) }}</td>
@@ -500,7 +506,13 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   title="Click to edit"
                   @click="openEditForm(a)"
                 >
-                  <td>{{ a.name }}</td>
+                  <td>
+                    <RouterLink
+                      :to="{ name: 'Transactions', query: { accountId: a.id } }"
+                      title="Show transactions"
+                      @click.stop
+                    >{{ a.name }}</RouterLink>
+                  </td>
                   <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
@@ -552,7 +564,13 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   title="Click to edit"
                   @click="openEditForm(a)"
                 >
-                  <td>{{ a.name }}</td>
+                  <td>
+                    <RouterLink
+                      :to="{ name: 'Transactions', query: { accountId: a.id } }"
+                      title="Show transactions"
+                      @click.stop
+                    >{{ a.name }}</RouterLink>
+                  </td>
                   <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
