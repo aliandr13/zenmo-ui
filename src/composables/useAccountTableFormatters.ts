@@ -165,8 +165,8 @@ export function dueCell(a: AccountResponse, compact = false): string {
   return formatNextDayOfMonth(a.paymentDueDay, compact)
 }
 
-/** Hover text for the payment due date (days left); undefined when there is no date, so no tooltip is shown. */
-export function dueTitle(a: AccountResponse): string | undefined {
+/** Days left until the payment due date ("In 3 days"), for a tooltip or a second line; undefined when there is no date, so no tooltip is shown. */
+export function dueDaysLeft(a: AccountResponse): string | undefined {
   if (a.type !== 'CREDIT' || a.paymentDueDay == null) return undefined
   return daysLeftText(a.paymentDueDay)
 }
@@ -221,8 +221,8 @@ export function closingCell(a: AccountResponse, compact = false): string {
   return formatNextDayOfMonth(a.closingDay, compact)
 }
 
-/** Hover text for the closing date (days left); undefined when there is no date, so no tooltip is shown. */
-export function closingTitle(a: AccountResponse): string | undefined {
+/** Days left until the closing date ("In 3 days"), for a tooltip or a second line; undefined when there is no date, so no tooltip is shown. */
+export function closingDaysLeft(a: AccountResponse): string | undefined {
   if (a.type !== 'CREDIT' || a.closingDay == null) return undefined
   return daysLeftText(a.closingDay)
 }

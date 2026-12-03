@@ -5,10 +5,10 @@ import { listAccounts } from '@/api/accounts'
 import type { AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
-  closingTitle,
+  closingDaysLeft,
   closingUrgencyClass,
   dueCell,
-  dueTitle,
+  dueDaysLeft,
   paymentDueUrgencyClass,
   typeLabel,
 } from '@/composables/useAccountTableFormatters'
@@ -100,11 +100,14 @@ onMounted(async () => {
                   <RouterLink
                     :to="accountTransactionsLink(nearestDue)"
                     class="stretched-link link-body-emphasis text-decoration-none"
-                    :title="`Show transactions · ${dueTitle(nearestDue)}`"
+                    title="Show transactions"
                   >{{ nearestDue.name }}</RouterLink>
                 </h1>
                 <p class="mb-0 mt-2" :class="paymentDueUrgencyClass(nearestDue)">
                   {{ dueCell(nearestDue, isNarrowViewport) }}
+                </p>
+                <p class="small mb-0" :class="paymentDueUrgencyClass(nearestDue) || 'text-muted'">
+                  {{ dueDaysLeft(nearestDue) }}
                 </p>
               </template>
               <template v-else>
@@ -126,11 +129,14 @@ onMounted(async () => {
                   <RouterLink
                     :to="accountTransactionsLink(nearestClosing)"
                     class="stretched-link link-body-emphasis text-decoration-none"
-                    :title="`Show transactions · ${closingTitle(nearestClosing)}`"
+                    title="Show transactions"
                   >{{ nearestClosing.name }}</RouterLink>
                 </h1>
                 <p class="mb-0 mt-2" :class="closingUrgencyClass(nearestClosing) || 'text-muted'">
                   {{ closingCell(nearestClosing, isNarrowViewport) }}
+                </p>
+                <p class="small mb-0" :class="closingUrgencyClass(nearestClosing) || 'text-muted'">
+                  {{ closingDaysLeft(nearestClosing) }}
                 </p>
               </template>
               <template v-else>
@@ -263,8 +269,8 @@ onMounted(async () => {
 }
 
 /*
- * Cards that open an account: the stretched link makes the whole card clickable. Its overlay covers the card, so
- * a title on any other element never shows; the days left go in the link's own title instead.
+ * Cards that open an account: the stretched link makes the whole card clickable. Its overlay covers the card, so a
+ * title on any other element never shows; the days left are shown as a line under the date instead.
  */
 .card:has(.stretched-link):hover {
   border-color: var(--bs-primary-border-subtle);
