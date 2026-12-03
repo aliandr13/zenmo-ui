@@ -36,6 +36,11 @@ const liquidLines = computed(() => currencyTotalEntries(totalsLiquidByCurrency(a
 const creditStatementLines = computed(() => formatCurrencyTotals(totalsCreditStatementByCurrency(accounts.value)))
 const utilizationLines = computed(() => formatUtilizationLines(creditUtilizationPercentByCurrency(accounts.value)))
 
+/** Transactions page with this account selected (summary card + last 30 days, ZEN-012). */
+function accountTransactionsLink(a: AccountResponse) {
+  return { name: 'Transactions', query: { accountId: a.id } }
+}
+
 const typeCounts = computed(() => {
   const m = new Map<AccountType, number>()
   for (const a of accounts.value) {
@@ -88,7 +93,13 @@ onMounted(async () => {
             </div>
             <div class="card-body">
               <template v-if="nearestDue">
-                <h1 class="card-title pricing-card-title text-truncate px-1">{{ nearestDue.name }}</h1>
+                <h1 class="card-title pricing-card-title text-truncate px-1">
+                  <RouterLink
+                    :to="accountTransactionsLink(nearestDue)"
+                    class="stretched-link link-body-emphasis text-decoration-none"
+                    title="Show transactions"
+                  >{{ nearestDue.name }}</RouterLink>
+                </h1>
                 <p class="mb-0 mt-2" :class="paymentDueUrgencyClass(nearestDue)">
                   {{ dueCell(nearestDue, isNarrowViewport) }}
                 </p>
@@ -108,7 +119,13 @@ onMounted(async () => {
             </div>
             <div class="card-body">
               <template v-if="nearestClosing">
-                <h1 class="card-title pricing-card-title text-truncate px-1">{{ nearestClosing.name }}</h1>
+                <h1 class="card-title pricing-card-title text-truncate px-1">
+                  <RouterLink
+                    :to="accountTransactionsLink(nearestClosing)"
+                    class="stretched-link link-body-emphasis text-decoration-none"
+                    title="Show transactions"
+                  >{{ nearestClosing.name }}</RouterLink>
+                </h1>
                 <p class="text-muted mb-0 mt-2">{{ closingCell(nearestClosing, isNarrowViewport) }}</p>
               </template>
               <template v-else>
@@ -238,5 +255,10 @@ onMounted(async () => {
 
 .dashboard {
   width: 100%;
+}
+
+/* Cards that open an account: the stretched link makes the whole card clickable. */
+.card:has(.stretched-link):hover {
+  border-color: var(--bs-primary-border-subtle);
 }
 </style>
