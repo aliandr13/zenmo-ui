@@ -5,8 +5,10 @@ import { listAccounts } from '@/api/accounts'
 import type { AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
+  closingTitle,
   closingUrgencyClass,
   dueCell,
+  dueTitle,
   paymentDueUrgencyClass,
   typeLabel,
 } from '@/composables/useAccountTableFormatters'
@@ -101,7 +103,7 @@ onMounted(async () => {
                     title="Show transactions"
                   >{{ nearestDue.name }}</RouterLink>
                 </h1>
-                <p class="mb-0 mt-2" :class="paymentDueUrgencyClass(nearestDue)">
+                <p class="mb-0 mt-2" :class="paymentDueUrgencyClass(nearestDue)" :title="dueTitle(nearestDue)">
                   {{ dueCell(nearestDue, isNarrowViewport) }}
                 </p>
               </template>
@@ -127,7 +129,11 @@ onMounted(async () => {
                     title="Show transactions"
                   >{{ nearestClosing.name }}</RouterLink>
                 </h1>
-                <p class="mb-0 mt-2" :class="closingUrgencyClass(nearestClosing) || 'text-muted'">
+                <p
+                  class="mb-0 mt-2"
+                  :class="closingUrgencyClass(nearestClosing) || 'text-muted'"
+                  :title="closingTitle(nearestClosing)"
+                >
                   {{ closingCell(nearestClosing, isNarrowViewport) }}
                 </p>
               </template>

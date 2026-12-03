@@ -147,18 +147,28 @@ function nextDayOfMonthInfo(dayOfMonth: number): {
   return { days, dateStr, monthNum, dayNum: td }
 }
 
+/** Next occurrence of `dayOfMonth` as a date only ("December 5", or "12/5" when compact); days left go in a tooltip. */
 function formatNextDayOfMonth(dayOfMonth: number, compact: boolean): string {
-  const { days, dateStr, monthNum, dayNum } = nextDayOfMonthInfo(dayOfMonth)
-  if (compact) {
-    return `${monthNum}/${dayNum} (${days})`
-  }
-  if (days === 0) return `${dateStr} (today)`
-  return `${dateStr} (in ${days} day${days === 1 ? '' : 's'})`
+  const { dateStr, monthNum, dayNum } = nextDayOfMonthInfo(dayOfMonth)
+  return compact ? `${monthNum}/${dayNum}` : dateStr
+}
+
+/** Tooltip text with the days left until the next occurrence of `dayOfMonth`: "Today", "In 1 day", "In 5 days". */
+function daysLeftText(dayOfMonth: number): string {
+  const { days } = nextDayOfMonthInfo(dayOfMonth)
+  if (days === 0) return 'Today'
+  return `In ${days} day${days === 1 ? '' : 's'}`
 }
 
 export function dueCell(a: AccountResponse, compact = false): string {
   if (a.type !== 'CREDIT' || a.paymentDueDay == null) return '—'
   return formatNextDayOfMonth(a.paymentDueDay, compact)
+}
+
+/** Hover text for the payment due date (days left); undefined when there is no date, so no tooltip is shown. */
+export function dueTitle(a: AccountResponse): string | undefined {
+  if (a.type !== 'CREDIT' || a.paymentDueDay == null) return undefined
+  return daysLeftText(a.paymentDueDay)
 }
 
 /** Days until next calendar occurrence of payment due day; null if N/A. Sort by this, not raw day-of-month. */
@@ -209,6 +219,12 @@ export function daysUntilNextDate(a: AccountResponse): number | null {
 export function closingCell(a: AccountResponse, compact = false): string {
   if (a.type !== 'CREDIT' || a.closingDay == null) return '—'
   return formatNextDayOfMonth(a.closingDay, compact)
+}
+
+/** Hover text for the closing date (days left); undefined when there is no date, so no tooltip is shown. */
+export function closingTitle(a: AccountResponse): string | undefined {
+  if (a.type !== 'CREDIT' || a.closingDay == null) return undefined
+  return daysLeftText(a.closingDay)
 }
 
 /** Display order of account types in account pickers: credit first, savings last. */
