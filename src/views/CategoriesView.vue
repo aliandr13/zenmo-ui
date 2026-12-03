@@ -11,6 +11,7 @@ import {
   BFormInvalidFeedback,
   BModal,
 } from 'bootstrap-vue-next'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 
 /** Same rule as the backend (`CategoryRequest.COLOR_PATTERN`): `#rgb` or `#rrggbb`. */
 const COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
@@ -222,7 +223,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       <BButton variant="primary" @click="openAddForm">Add category</BButton>
     </div>
 
-    <BAlert v-if="error" :model-value="true" variant="danger" class="mb-3">{{ error }}</BAlert>
+    <ErrorAlert v-model="error" class="mb-3" />
 
     <template v-if="loading && !categories.length">
       <p class="text-muted">Loading…</p>
@@ -296,7 +297,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 Use a hex color: #rgb or #rrggbb (e.g. #f00 or #ff0000).
               </BFormInvalidFeedback>
             </BFormGroup>
-            <BAlert v-if="formError" :model-value="true" variant="danger" class="mb-3">{{ formError }}</BAlert>
+            <ErrorAlert v-model="formError" class="mb-3" />
             <div class="d-flex justify-content-between align-items-center gap-2">
               <div class="d-flex gap-2">
                 <BButton
@@ -352,7 +353,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
         {{ deleteDescendants.length === 1 ? 'subcategory' : 'subcategories' }}:
         <strong>{{ deleteWarningNames }}</strong>. Their transactions will become uncategorized.
       </BAlert>
-      <BAlert v-if="deleteError" :model-value="true" variant="danger" class="mt-3 mb-0">{{ deleteError }}</BAlert>
+      <ErrorAlert v-model="deleteError" class="mt-3 mb-0" />
       <template #footer="{ hide }">
         <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')">
           Cancel

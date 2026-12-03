@@ -3,7 +3,8 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import AuthLayout from '@/components/AuthLayout.vue'
-import { BForm, BFormGroup, BFormInput, BButton, BAlert } from 'bootstrap-vue-next'
+import { BForm, BFormGroup, BFormInput, BButton } from 'bootstrap-vue-next'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -55,7 +56,7 @@ async function submit() {
           autocomplete="current-password"
         />
       </BFormGroup>
-      <BAlert v-if="error" :model-value="true" variant="danger" class="mb-3">{{ error }}</BAlert>
+      <ErrorAlert v-model="error" class="mb-3" />
       <BButton type="submit" variant="primary" class="w-100" :disabled="loading">
         {{ loading ? 'Signing in…' : 'Sign in' }}
       </BButton>

@@ -24,7 +24,7 @@ import {
   formatCurrencyTotals,
   formatUtilizationLines,
 } from '@/composables/useDashboardSummaries'
-import { BAlert } from 'bootstrap-vue-next'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 import SignedAmount from '@/components/SignedAmount.vue'
 
 const isNarrowViewport = useNarrowViewport()
@@ -77,7 +77,7 @@ onMounted(async () => {
       <p class="text-muted">Balances, due dates, and utilization at a glance.</p>
     </div>
 
-    <BAlert v-if="error" :model-value="true" variant="danger" class="mb-3">{{ error }}</BAlert>
+    <ErrorAlert v-model="error" class="mb-3" />
 
     <template v-if="loading">
       <p class="text-muted text-center">Loading…</p>
