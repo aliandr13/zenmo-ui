@@ -173,9 +173,9 @@ export function daysUntilClosingDay(a: AccountResponse): number | null {
   return nextDayOfMonthInfo(a.closingDay).days
 }
 
-/** Bootstrap text classes for a date `days` away: red under 3 days, yellow under 7, none otherwise. */
+/** Bootstrap text classes for a date `days` away: red within 3 days (<= 3), yellow under 7, none otherwise. */
 function dateUrgencyClass(days: number): string {
-  if (days < 3) return 'text-danger fw-semibold'
+  if (days <= 3) return 'text-danger fw-semibold'
   if (days < 7) return 'text-warning fw-semibold'
   return ''
 }
