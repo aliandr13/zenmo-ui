@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   listTransactions,
   createTransaction,
@@ -11,6 +12,7 @@ import { listCategories } from '@/api/categories'
 import type { TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
+import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
 import { accountOptionLabel, sortAccountsForPicker } from '@/composables/useAccountTableFormatters'
 import {
   BAlert,
@@ -30,6 +32,18 @@ function localToday(): string {
   const dd = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${mm}-${dd}`
 }
+
+/** The local date `days` days before today, as `YYYY-MM-DD`. */
+function localDaysAgo(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
+}
+
+/** How far back the From date is prefilled when an account is selected (ZEN-012). */
+const ACCOUNT_DEFAULT_DAYS = 30
 
 function newTxnForm() {
   const today = localToday()
@@ -79,7 +93,24 @@ const error = ref('')
 const formError = ref('')
 /** Set when accounts/categories fail to load; shown as a warning that survives transaction reloads. */
 const lookupError = ref('')
-const filters = ref({ accountId: '', fromDate: '', toDate: '' })
+const route = useRoute()
+const router = useRouter()
+
+function queryAccountId(): string {
+  const id = route.query.accountId
+  return typeof id === 'string' ? id : ''
+}
+
+// `/transactions?accountId=…` selects an account (links from other pages, reload). Set before the first load, so
+// the initial request already uses it.
+const initialAccountId = queryAccountId()
+const filters = ref({
+  accountId: initialAccountId,
+  fromDate: initialAccountId ? localDaysAgo(ACCOUNT_DEFAULT_DAYS) : '',
+  toDate: '',
+})
+/** The selected account, once accounts are loaded; drives the summary card. */
+const selectedAccount = computed(() => accounts.value.find((a) => a.id === filters.value.accountId) ?? null)
 const currentPage = ref(0)
 const pageSize = 20
 const showForm = ref(false)
@@ -100,12 +131,28 @@ async function loadAccountsAndCategories() {
     const [a, c] = await Promise.all([listAccounts(), listCategories()])
     accounts.value = a
     categories.value = c
+    // Unknown account in the URL (deleted, or not the user's): show all transactions instead.
+    if (filters.value.accountId && !a.some((acc) => acc.id === filters.value.accountId)) {
+      filters.value.accountId = ''
+    }
   } catch (e) {
     // Own ref, not `error`: loadTxns() clears `error` on every filter/page change.
     lookupError.value =
       'Could not load accounts and categories' +
       (e instanceof Error && e.message ? ` (${e.message})` : '') +
       '. Account names and the account and category lists are unavailable; reload the page to try again.'
+  }
+}
+
+/**
+ * Reloads the accounts after a transaction was saved or deleted: a POSTED one changes the balance, a PENDING one
+ * the pending total. Failures are only logged; the table and the rest of the page still work.
+ */
+async function refreshAccounts() {
+  try {
+    accounts.value = await listAccounts()
+  } catch (e) {
+    console.error('Could not refresh accounts', e)
   }
 }
 
@@ -133,6 +180,30 @@ onMounted(() => {
 })
 
 watch([filters, currentPage], () => loadTxns(), { deep: true })
+
+/** Keep the URL in step with the account filter; picking an account prefills the last 30 days if From is empty. */
+watch(
+  () => filters.value.accountId,
+  (id) => {
+    if (id && !filters.value.fromDate) filters.value.fromDate = localDaysAgo(ACCOUNT_DEFAULT_DAYS)
+    if (id === queryAccountId()) return
+    const query = { ...route.query }
+    if (id) query.accountId = id
+    else delete query.accountId
+    router.replace({ query })
+  },
+  // Sync: set From before the `filters` watcher above runs, so one change makes one request, not two that race.
+  { flush: 'sync' },
+)
+
+/** A link to this page with another `accountId` while it is open (same component, so no remount). */
+watch(
+  () => route.query.accountId,
+  () => {
+    const id = queryAccountId()
+    if (id !== filters.value.accountId) filters.value.accountId = id
+  },
+)
 
 // The watchers below react to the user editing the open form; they skip the change caused by swapping in a new
 // form object (open add/edit), so a loaded transaction's dates are never overwritten.
@@ -167,6 +238,8 @@ async function openAddForm() {
   formError.value = ''
   editingTxnId.value = null
   form.value = newTxnForm()
+  // Viewing one account: a new transaction is most likely for it.
+  form.value.accountId = filters.value.accountId
   showForm.value = true
   await scrollToForm()
 }
@@ -226,7 +299,7 @@ async function submitTxn() {
       form.value.accountId = keepAccountId
     }
     showForm.value = false
-    await loadTxns()
+    await Promise.all([loadTxns(), refreshAccounts()])
   } catch (e) {
     formError.value = e instanceof Error ? e.message : 'Failed to save'
   } finally {
@@ -254,7 +327,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     hide('ok')
     pendingDeleteId.value = null
     closeTxnForm()
-    await loadTxns()
+    await Promise.all([loadTxns(), refreshAccounts()])
   } catch (e) {
     formError.value = e instanceof Error ? e.message : 'Failed to delete'
   } finally {
@@ -272,6 +345,8 @@ async function confirmDelete(hide: (trigger?: string) => void) {
 
     <BAlert v-if="error" :model-value="true" variant="danger" class="mb-3">{{ error }}</BAlert>
     <BAlert v-if="lookupError" :model-value="true" variant="warning" class="mb-3">{{ lookupError }}</BAlert>
+
+    <AccountSummaryCard v-if="selectedAccount" :account="selectedAccount" />
 
     <div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3 transactions-toolbar">
       <div class="d-flex flex-wrap align-items-center gap-2">
