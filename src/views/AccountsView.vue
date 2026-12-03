@@ -5,12 +5,14 @@ import { listAccounts, createAccount, updateAccount, deleteAccount } from '@/api
 import type { AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
+  closingDaysLeft,
   closingUrgencyClass,
   creditUtilization,
   daysUntilClosingDay,
   daysUntilNextDate,
   daysUntilPaymentDue,
   dueCell,
+  dueDaysLeft,
   formatMoney,
   paymentDueUrgencyClass,
   statementBalanceCell,
@@ -463,8 +465,8 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
                   <td>{{ utilizationCell(creditUtilization(a)) }}</td>
                   <td>{{ statementBalanceCell(a) }}</td>
-                  <td :class="paymentDueUrgencyClass(a)">{{ dueCell(a, isNarrowViewport) }}</td>
-                  <td :class="closingUrgencyClass(a)">{{ closingCell(a, isNarrowViewport) }}</td>
+                  <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
+                  <td :class="closingUrgencyClass(a)" :title="closingDaysLeft(a)">{{ closingCell(a, isNarrowViewport) }}</td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
                   <th scope="row">Total</th>
