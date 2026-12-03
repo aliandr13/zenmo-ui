@@ -5,9 +5,12 @@ import SignedAmount from '@/components/SignedAmount.vue'
 import {
   availableCredit,
   closingCell,
+  closingDaysLeft,
+  closingUrgencyClass,
   creditUtilization,
   displayedSign,
   dueCell,
+  dueDaysLeft,
   formatMoney,
   limitCell,
   paymentDueUrgencyClass,
@@ -73,11 +76,11 @@ const available = computed(() => availableCredit(props.account))
           </div>
           <div class="col">
             <dt>Payment due</dt>
-            <dd :class="paymentDueUrgencyClass(account)">{{ dueCell(account) }}</dd>
+            <dd :class="paymentDueUrgencyClass(account)" :title="dueDaysLeft(account)">{{ dueCell(account) }}</dd>
           </div>
           <div class="col">
             <dt>Closing</dt>
-            <dd>{{ closingCell(account) }}</dd>
+            <dd :class="closingUrgencyClass(account)" :title="closingDaysLeft(account)">{{ closingCell(account) }}</dd>
           </div>
         </template>
       </dl>

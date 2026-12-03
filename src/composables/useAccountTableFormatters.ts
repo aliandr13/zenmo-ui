@@ -147,18 +147,28 @@ function nextDayOfMonthInfo(dayOfMonth: number): {
   return { days, dateStr, monthNum, dayNum: td }
 }
 
+/** Next occurrence of `dayOfMonth` as a date only ("December 5", or "12/5" when compact); days left go in a tooltip. */
 function formatNextDayOfMonth(dayOfMonth: number, compact: boolean): string {
-  const { days, dateStr, monthNum, dayNum } = nextDayOfMonthInfo(dayOfMonth)
-  if (compact) {
-    return `${monthNum}/${dayNum} (${days})`
-  }
-  if (days === 0) return `${dateStr} (today)`
-  return `${dateStr} (in ${days} day${days === 1 ? '' : 's'})`
+  const { dateStr, monthNum, dayNum } = nextDayOfMonthInfo(dayOfMonth)
+  return compact ? `${monthNum}/${dayNum}` : dateStr
+}
+
+/** Tooltip text with the days left until the next occurrence of `dayOfMonth`: "Today", "In 1 day", "In 5 days". */
+function daysLeftText(dayOfMonth: number): string {
+  const { days } = nextDayOfMonthInfo(dayOfMonth)
+  if (days === 0) return 'Today'
+  return `In ${days} day${days === 1 ? '' : 's'}`
 }
 
 export function dueCell(a: AccountResponse, compact = false): string {
   if (a.type !== 'CREDIT' || a.paymentDueDay == null) return '—'
   return formatNextDayOfMonth(a.paymentDueDay, compact)
+}
+
+/** Days left until the payment due date ("In 3 days"), for a tooltip or a second line; undefined when there is no date, so no tooltip is shown. */
+export function dueDaysLeft(a: AccountResponse): string | undefined {
+  if (a.type !== 'CREDIT' || a.paymentDueDay == null) return undefined
+  return daysLeftText(a.paymentDueDay)
 }
 
 /** Days until next calendar occurrence of payment due day; null if N/A. Sort by this, not raw day-of-month. */
@@ -173,20 +183,48 @@ export function daysUntilClosingDay(a: AccountResponse): number | null {
   return nextDayOfMonthInfo(a.closingDay).days
 }
 
+/** Bootstrap text classes for a date `days` away: red within 3 days (<= 3), yellow under 7, none otherwise. */
+function dateUrgencyClass(days: number): string {
+  if (days <= 3) return 'text-danger fw-semibold'
+  if (days < 7) return 'text-warning fw-semibold'
+  return ''
+}
+
 /** Bootstrap text classes when payment is soon and there is a statement balance owed. */
 export function paymentDueUrgencyClass(a: AccountResponse): string {
   if (a.type !== 'CREDIT' || a.paymentDueDay == null) return ''
   const stmt = a.statementBalance
   if (stmt == null || Number.isNaN(stmt) || stmt <= 0) return ''
-  const { days } = nextDayOfMonthInfo(a.paymentDueDay)
-  if (days < 2) return 'text-danger fw-semibold'
-  if (days < 7) return 'text-warning fw-semibold'
-  return ''
+  return dateUrgencyClass(nextDayOfMonthInfo(a.paymentDueDay).days)
+}
+
+/** Bootstrap text classes when the statement closing day is soon (same thresholds as payment due). */
+export function closingUrgencyClass(a: AccountResponse): string {
+  if (a.type !== 'CREDIT' || a.closingDay == null) return ''
+  return dateUrgencyClass(nextDayOfMonthInfo(a.closingDay).days)
+}
+
+/**
+ * Days until the account's next payment due or closing day, whichever comes first; null if it has neither.
+ * Used for the default "needs action first" order of credit accounts.
+ */
+export function daysUntilNextDate(a: AccountResponse): number | null {
+  const due = daysUntilPaymentDue(a)
+  const closing = daysUntilClosingDay(a)
+  if (due == null) return closing
+  if (closing == null) return due
+  return Math.min(due, closing)
 }
 
 export function closingCell(a: AccountResponse, compact = false): string {
   if (a.type !== 'CREDIT' || a.closingDay == null) return '—'
   return formatNextDayOfMonth(a.closingDay, compact)
+}
+
+/** Days left until the closing date ("In 3 days"), for a tooltip or a second line; undefined when there is no date, so no tooltip is shown. */
+export function closingDaysLeft(a: AccountResponse): string | undefined {
+  if (a.type !== 'CREDIT' || a.closingDay == null) return undefined
+  return daysLeftText(a.closingDay)
 }
 
 /** Display order of account types in account pickers: credit first, savings last. */
