@@ -100,10 +100,10 @@ onMounted(async () => {
                   <RouterLink
                     :to="accountTransactionsLink(nearestDue)"
                     class="stretched-link link-body-emphasis text-decoration-none"
-                    title="Show transactions"
+                    :title="`Show transactions · ${dueTitle(nearestDue)}`"
                   >{{ nearestDue.name }}</RouterLink>
                 </h1>
-                <p class="mb-0 mt-2" :class="paymentDueUrgencyClass(nearestDue)" :title="dueTitle(nearestDue)">
+                <p class="mb-0 mt-2" :class="paymentDueUrgencyClass(nearestDue)">
                   {{ dueCell(nearestDue, isNarrowViewport) }}
                 </p>
               </template>
@@ -126,14 +126,10 @@ onMounted(async () => {
                   <RouterLink
                     :to="accountTransactionsLink(nearestClosing)"
                     class="stretched-link link-body-emphasis text-decoration-none"
-                    title="Show transactions"
+                    :title="`Show transactions · ${closingTitle(nearestClosing)}`"
                   >{{ nearestClosing.name }}</RouterLink>
                 </h1>
-                <p
-                  class="mb-0 mt-2"
-                  :class="closingUrgencyClass(nearestClosing) || 'text-muted'"
-                  :title="closingTitle(nearestClosing)"
-                >
+                <p class="mb-0 mt-2" :class="closingUrgencyClass(nearestClosing) || 'text-muted'">
                   {{ closingCell(nearestClosing, isNarrowViewport) }}
                 </p>
               </template>
@@ -266,7 +262,10 @@ onMounted(async () => {
   width: 100%;
 }
 
-/* Cards that open an account: the stretched link makes the whole card clickable. */
+/*
+ * Cards that open an account: the stretched link makes the whole card clickable. Its overlay covers the card, so
+ * a title on any other element never shows; the days left go in the link's own title instead.
+ */
 .card:has(.stretched-link):hover {
   border-color: var(--bs-primary-border-subtle);
 }
