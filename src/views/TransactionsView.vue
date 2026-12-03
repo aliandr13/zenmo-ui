@@ -89,8 +89,10 @@ const categories = ref<CategoryResponse[]>([])
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
 const loading = ref(true)
 const error = ref('')
-/** Errors from the add/edit form (validation, Save, Delete) — shown inside the form card, where the user is. */
+/** Errors from the add/edit form (validation, Save) — shown in the form card next to the buttons, where the user is. */
 const formError = ref('')
+/** Delete errors — shown inside the delete modal only (not also in the form card behind it). */
+const deleteError = ref('')
 /** Set when accounts/categories fail to load; shown as a warning that survives transaction reloads. */
 const lookupError = ref('')
 const route = useRoute()
@@ -310,7 +312,7 @@ async function submitTxn() {
 function openDeleteModal() {
   if (!editingTxnId.value) return
   pendingDeleteId.value = editingTxnId.value
-  formError.value = ''
+  deleteError.value = ''
   showDeleteModal.value = true
 }
 
@@ -321,7 +323,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     return
   }
   deleting.value = true
-  formError.value = ''
+  deleteError.value = ''
   try {
     await deleteTransaction(id)
     hide('ok')
@@ -329,7 +331,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     closeTxnForm()
     await Promise.all([loadTxns(), refreshAccounts()])
   } catch (e) {
-    formError.value = e instanceof Error ? e.message : 'Failed to delete'
+    deleteError.value = e instanceof Error ? e.message : 'Failed to delete'
   } finally {
     deleting.value = false
   }
@@ -607,10 +609,10 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       header-text-variant="white"
       header-close-class="btn-close-white"
     >
-      <ErrorAlert v-model="formError" class="mb-3" />
       <p class="mb-0">
         Are you sure you want to delete this transaction? This action cannot be undone.
       </p>
+      <ErrorAlert v-model="deleteError" class="mt-3 mb-0" />
       <template #footer="{ hide }">
         <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')">
           Cancel
