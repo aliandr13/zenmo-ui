@@ -15,13 +15,13 @@ import SignedAmount from '@/components/SignedAmount.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
 import { accountOptionLabel, sortAccountsForPicker } from '@/composables/useAccountTableFormatters'
 import {
-  BAlert,
   BButton,
   BForm,
   BFormGroup,
   BFormInput,
   BModal,
 } from 'bootstrap-vue-next'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 
 type TxnKind = 'EXPENSE' | 'INCOME'
 
@@ -343,8 +343,8 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       <BButton variant="primary" @click="openAddForm">Add transaction</BButton>
     </div>
 
-    <BAlert v-if="error" :model-value="true" variant="danger" class="mb-3">{{ error }}</BAlert>
-    <BAlert v-if="lookupError" :model-value="true" variant="warning" class="mb-3">{{ lookupError }}</BAlert>
+    <ErrorAlert v-model="error" class="mb-3" />
+    <ErrorAlert v-model="lookupError" variant="warning" class="mb-3" />
 
     <AccountSummaryCard v-if="selectedAccount" :account="selectedAccount" />
 
@@ -457,7 +457,6 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       >
         <div class="card-body">
           <h2 class="h5 card-title">{{ editingTxnId ? 'Edit transaction' : 'New transaction' }}</h2>
-          <BAlert v-if="formError" :model-value="true" variant="danger" class="mb-3">{{ formError }}</BAlert>
           <BForm @submit.prevent="submitTxn" class="transaction-form">
             <BFormGroup label="Account *" label-for="txn-account" class="mb-3">
               <select id="txn-account" v-model="form.accountId" class="form-select" required>
@@ -569,6 +568,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <BFormGroup label="Description" label-for="txn-description" class="mb-3">
               <BFormInput id="txn-description" v-model="form.description" />
             </BFormGroup>
+            <ErrorAlert v-model="formError" class="mb-3" />
             <div class="d-flex justify-content-between align-items-center gap-2 transaction-form-actions">
               <div class="d-flex gap-2">
                 <BButton type="submit" variant="primary" :disabled="submitting || deleting">
@@ -607,7 +607,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       header-text-variant="white"
       header-close-class="btn-close-white"
     >
-      <BAlert v-if="formError" :model-value="true" variant="danger" class="mb-3">{{ formError }}</BAlert>
+      <ErrorAlert v-model="formError" class="mb-3" />
       <p class="mb-0">
         Are you sure you want to delete this transaction? This action cannot be undone.
       </p>

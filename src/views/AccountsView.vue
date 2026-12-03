@@ -21,7 +21,8 @@ import {
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
-import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
+import { BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 
 const isNarrowViewport = useNarrowViewport()
 const route = useRoute()
@@ -195,6 +196,9 @@ function toggleSavingsSort(key: SimpleSortKey) {
 }
 const loading = ref(true)
 const error = ref('')
+/** Validation and Save errors, shown in the form card next to the buttons (not at the page top, out of view). */
+const formError = ref('')
+const deleteError = ref('')
 const showForm = ref(false)
 const editingAccountId = ref<string | null>(null)
 const selectedAccountId = ref<string | null>(null)
@@ -237,7 +241,7 @@ async function openAddForm() {
   selectedAccountId.value = null
   showDeleteModal.value = false
   form.value = newAccountForm()
-  error.value = ''
+  formError.value = ''
   showForm.value = true
   await nextTick()
   document.getElementById('account-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -247,7 +251,7 @@ async function openEditForm(a: AccountResponse) {
   editingAccountId.value = a.id
   selectedAccountId.value = a.id
   form.value = accountToForm(a)
-  error.value = ''
+  formError.value = ''
   showForm.value = true
   await nextTick()
   document.getElementById('account-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -263,33 +267,34 @@ function closeAccountForm() {
   editingAccountId.value = null
   selectedAccountId.value = null
   showDeleteModal.value = false
+  formError.value = ''
 }
 
 async function submitAccount() {
   const bal = form.value.currentBalance
   if (bal == null || Number.isNaN(bal)) {
-    error.value = 'Current balance is required'
+    formError.value = 'Current balance is required'
     return
   }
   if (form.value.type === 'CREDIT') {
     const lim = form.value.creditLimit
     if (lim == null || Number.isNaN(lim)) {
-      error.value = 'Credit limit is required'
+      formError.value = 'Credit limit is required'
       return
     }
     const due = form.value.paymentDueDay
     if (due == null || Number.isNaN(due) || due < 1 || due > 31) {
-      error.value = 'Payment due day must be between 1 and 31'
+      formError.value = 'Payment due day must be between 1 and 31'
       return
     }
     const d = form.value.closingDay
     if (d == null || Number.isNaN(d) || d < 1 || d > 31) {
-      error.value = 'Closing day must be between 1 and 31'
+      formError.value = 'Closing day must be between 1 and 31'
       return
     }
   }
   submitting.value = true
-  error.value = ''
+  formError.value = ''
   const stmt = form.value.type === 'CREDIT' ? form.value.statementBalance : undefined
   const statementBalance =
     form.value.type === 'CREDIT' &&
@@ -323,7 +328,7 @@ async function submitAccount() {
     showForm.value = false
     await load()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to save'
+    formError.value = e instanceof Error ? e.message : 'Failed to save'
   } finally {
     submitting.value = false
   }
@@ -331,6 +336,7 @@ async function submitAccount() {
 
 function openDeleteAccountModal() {
   if (!editingAccountId.value) return
+  deleteError.value = ''
   showDeleteModal.value = true
 }
 
@@ -341,7 +347,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
     return
   }
   deleting.value = true
-  error.value = ''
+  deleteError.value = ''
   try {
     await deleteAccount(id)
     hide('ok')
@@ -349,7 +355,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
     closeAccountForm()
     await load()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to delete'
+    deleteError.value = e instanceof Error ? e.message : 'Failed to delete'
   } finally {
     deleting.value = false
   }
@@ -363,7 +369,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
       <BButton variant="primary" @click="openAddForm">Add account</BButton>
     </div>
 
-    <BAlert v-if="error" :model-value="true" variant="danger" class="mb-3">{{ error }}</BAlert>
+    <ErrorAlert v-model="error" class="mb-3" />
 
     <template v-if="loading">
       <p class="text-muted">Loading…</p>
@@ -694,6 +700,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                 class="form-control"
               />
             </BFormGroup>
+            <ErrorAlert v-model="formError" class="mb-3" />
             <div class="d-flex justify-content-between align-items-center gap-2 account-form-actions">
               <div class="d-flex gap-2">
                 <BButton type="submit" variant="primary" :disabled="submitting || deleting">
@@ -735,6 +742,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
       <p class="mb-0">
         Are you sure you want to delete this account? This action cannot be undone.
       </p>
+      <ErrorAlert v-model="deleteError" class="mt-3 mb-0" />
       <template #footer="{ hide }">
         <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')">
           Cancel
