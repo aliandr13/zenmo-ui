@@ -5,6 +5,7 @@ import { listAccounts } from '@/api/accounts'
 import type { AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
+  closingUrgencyClass,
   dueCell,
   paymentDueUrgencyClass,
   typeLabel,
@@ -126,7 +127,9 @@ onMounted(async () => {
                     title="Show transactions"
                   >{{ nearestClosing.name }}</RouterLink>
                 </h1>
-                <p class="text-muted mb-0 mt-2">{{ closingCell(nearestClosing, isNarrowViewport) }}</p>
+                <p class="mb-0 mt-2" :class="closingUrgencyClass(nearestClosing) || 'text-muted'">
+                  {{ closingCell(nearestClosing, isNarrowViewport) }}
+                </p>
               </template>
               <template v-else>
                 <h1 class="card-title pricing-card-title text-body-secondary">—</h1>

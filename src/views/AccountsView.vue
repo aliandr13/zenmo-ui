@@ -5,8 +5,10 @@ import { listAccounts, createAccount, updateAccount, deleteAccount } from '@/api
 import type { AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
+  closingUrgencyClass,
   creditUtilization,
   daysUntilClosingDay,
+  daysUntilNextDate,
   daysUntilPaymentDue,
   dueCell,
   formatMoney,
@@ -57,6 +59,7 @@ function accountToForm(a: AccountResponse) {
 
 type SortDir = 'asc' | 'desc'
 type CreditSortKey =
+  | 'nextDate'
   | 'name'
   | 'currentBalance'
   | 'utilization'
@@ -82,6 +85,11 @@ function compareNullableNum(
 function sortCreditRows(list: AccountResponse[], key: CreditSortKey, dir: SortDir): AccountResponse[] {
   return [...list].sort((a, b) => {
     switch (key) {
+      case 'nextDate':
+        return (
+          compareNullableNum(daysUntilNextDate(a), daysUntilNextDate(b), dir) ||
+          a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+        )
       case 'name': {
         const c = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
         return dir === 'asc' ? c : -c
@@ -124,7 +132,8 @@ const checkingAndCashAccounts = computed(() =>
 )
 const savingsAccounts = computed(() => accounts.value.filter((a) => a.type === 'SAVINGS'))
 
-const creditSort = ref<{ key: CreditSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
+/** Default: nearest payment due / closing date first, so accounts that need action are on top. */
+const creditSort = ref<{ key: CreditSortKey; dir: SortDir }>({ key: 'nextDate', dir: 'asc' })
 const checkingSort = ref<{ key: SimpleSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
 const savingsSort = ref<{ key: SimpleSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
 
@@ -363,7 +372,12 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
       </template>
       <template v-else>
         <section class="mb-4">
-          <h2 class="h4">Credit accounts</h2>
+          <h2 class="h4" :class="{ 'mb-0': creditSort.key === 'nextDate' && creditAccounts.length }">
+            Credit accounts
+          </h2>
+          <p v-if="creditSort.key === 'nextDate' && creditAccounts.length" class="text-muted small mb-2">
+            Sorted by nearest payment / closing date
+          </p>
           <div v-if="creditAccounts.length" class="table-responsive">
             <table class="table table-striped table-sm table-hover align-middle text-center">
               <thead>
@@ -450,7 +464,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   <td>{{ utilizationCell(creditUtilization(a)) }}</td>
                   <td>{{ statementBalanceCell(a) }}</td>
                   <td :class="paymentDueUrgencyClass(a)">{{ dueCell(a, isNarrowViewport) }}</td>
-                  <td>{{ closingCell(a, isNarrowViewport) }}</td>
+                  <td :class="closingUrgencyClass(a)">{{ closingCell(a, isNarrowViewport) }}</td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
                   <th scope="row">Total</th>

@@ -173,15 +173,37 @@ export function daysUntilClosingDay(a: AccountResponse): number | null {
   return nextDayOfMonthInfo(a.closingDay).days
 }
 
+/** Bootstrap text classes for a date `days` away: red under 3 days, yellow under 7, none otherwise. */
+function dateUrgencyClass(days: number): string {
+  if (days < 3) return 'text-danger fw-semibold'
+  if (days < 7) return 'text-warning fw-semibold'
+  return ''
+}
+
 /** Bootstrap text classes when payment is soon and there is a statement balance owed. */
 export function paymentDueUrgencyClass(a: AccountResponse): string {
   if (a.type !== 'CREDIT' || a.paymentDueDay == null) return ''
   const stmt = a.statementBalance
   if (stmt == null || Number.isNaN(stmt) || stmt <= 0) return ''
-  const { days } = nextDayOfMonthInfo(a.paymentDueDay)
-  if (days < 2) return 'text-danger fw-semibold'
-  if (days < 7) return 'text-warning fw-semibold'
-  return ''
+  return dateUrgencyClass(nextDayOfMonthInfo(a.paymentDueDay).days)
+}
+
+/** Bootstrap text classes when the statement closing day is soon (same thresholds as payment due). */
+export function closingUrgencyClass(a: AccountResponse): string {
+  if (a.type !== 'CREDIT' || a.closingDay == null) return ''
+  return dateUrgencyClass(nextDayOfMonthInfo(a.closingDay).days)
+}
+
+/**
+ * Days until the account's next payment due or closing day, whichever comes first; null if it has neither.
+ * Used for the default "needs action first" order of credit accounts.
+ */
+export function daysUntilNextDate(a: AccountResponse): number | null {
+  const due = daysUntilPaymentDue(a)
+  const closing = daysUntilClosingDay(a)
+  if (due == null) return closing
+  if (closing == null) return due
+  return Math.min(due, closing)
 }
 
 export function closingCell(a: AccountResponse, compact = false): string {
