@@ -178,12 +178,24 @@ const transferToAccounts = computed(() =>
   ),
 )
 
-/** A To account that no longer fits the chosen From account (same account, other currency) is cleared. */
-watch(transferToAccounts, (options) => {
-  if (form.value.toAccountId && !options.some((a) => a.id === form.value.toAccountId)) {
-    form.value.toAccountId = ''
-  }
-})
+/**
+ * When the user picks another From account, a To account that no longer fits (the same account, or another
+ * currency) is cleared. Only reacts to the user changing From in the open form — not to opening a form or to the
+ * account list (re)loading — so a saved transfer's To account is never cleared while accounts are missing or loading.
+ */
+watch(
+  () => [form.value, form.value.accountId] as const,
+  ([f, fromId], [oldF]) => {
+    if (f !== oldF || !f.toAccountId) return
+    if (f.toAccountId === fromId) {
+      f.toAccountId = ''
+      return
+    }
+    const from = accounts.value.find((a) => a.id === fromId)
+    const to = accounts.value.find((a) => a.id === f.toAccountId)
+    if (from && to && from.currency !== to.currency) f.toAccountId = ''
+  },
+)
 
 /**
  * Rows to show. With "All accounts", both sides of a transfer are on the page: they are merged into one row (the
