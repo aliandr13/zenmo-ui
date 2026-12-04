@@ -14,7 +14,11 @@ import type { TransferRequest, TxnRequest, TxnResponse, TxnStatus } from '@/type
 import type { AccountResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
-import { accountOptionLabel, sortAccountsForPicker } from '@/composables/useAccountTableFormatters'
+import {
+  accountOptionLabel,
+  formatBalanceAbs,
+  sortAccountsForPicker,
+} from '@/composables/useAccountTableFormatters'
 import {
   BButton,
   BForm,
@@ -181,7 +185,24 @@ watch(transferToAccounts, (options) => {
   }
 })
 
-/** Merchant cell of a transfer side, e.g. "To AmEx - Credit" / "From Checking - Checking". */
+/**
+ * Rows to show. With "All accounts", both sides of a transfer are on the page: they are merged into one row (the
+ * outgoing side, so the Account column is the From account). Filtered by account, only that account's side is listed.
+ * A side whose other side is not on this page (page boundary, deleted account) is shown on its own.
+ */
+const displayRows = computed<{ txn: TxnResponse; merged: boolean }[]>(() => {
+  const content = page.value?.content ?? []
+  if (filters.value.accountId) return content.map((txn) => ({ txn, merged: false }))
+  const sidesOnPage = new Map<string, number>()
+  for (const t of content) {
+    if (t.transferId) sidesOnPage.set(t.transferId, (sidesOnPage.get(t.transferId) ?? 0) + 1)
+  }
+  return content
+    .filter((t) => !t.transferId || sidesOnPage.get(t.transferId) === 1 || t.amount < 0)
+    .map((txn) => ({ txn, merged: !!txn.transferId && sidesOnPage.get(txn.transferId) === 2 }))
+})
+
+/** Description prefix of a transfer side, e.g. "To AmEx - Credit" / "From Checking - Checking". */
 function transferLabel(t: TxnResponse): string {
   const other = t.counterpartAccountId ? accountLabel(t.counterpartAccountId) : 'deleted account'
   return t.amount < 0 ? `To ${other}` : `From ${other}`
@@ -502,7 +523,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             </thead>
             <tbody>
               <tr
-                v-for="t in page.content"
+                v-for="{ txn: t, merged } in displayRows"
                 :key="t.id"
                 class="txn-table-row"
                 :class="{ 'table-active': editingTxnId === t.id }"
@@ -512,15 +533,20 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <td>{{ t.transactionDate }}</td>
                 <td>{{ t.postDate || '—' }}</td>
                 <td>{{ accountLabel(t.accountId) }}</td>
-                <td>{{ t.description || '—' }}</td>
                 <td v-if="t.transferId">
                   <span class="text-body-secondary" title="Transfer between your accounts">
-                    <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}
-                  </span>
+                    <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}</span
+                  ><template v-if="t.description"> · {{ t.description }}</template>
                 </td>
-                <td v-else>{{ t.merchant || '—' }}</td>
+                <td v-else>{{ t.description || '—' }}</td>
+                <td>{{ t.merchant || '—' }}</td>
                 <td class="text-end">
+                  <!-- A merged transfer doesn't change the total: show the amount without sign or color. -->
+                  <span v-if="merged" title="Transfer between your accounts">
+                    {{ formatBalanceAbs(t.amount, t.currency) }}
+                  </span>
                   <SignedAmount
+                    v-else
                     :value="t.amount"
                     :currency="t.currency"
                     :negative-label="t.transferId ? 'transfer out' : 'expense'"
