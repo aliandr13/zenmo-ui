@@ -1,4 +1,4 @@
-import { apiFetch, apiJson } from './client'
+import { apiJson } from './client'
 import type { TransferRequest, TransferResponse } from '@/types/api'
 
 export function getTransfer(id: string): Promise<TransferResponse> {
@@ -21,7 +21,6 @@ export function updateTransfer(id: string, body: TransferRequest): Promise<Trans
 
 /** Deletes both sides of a transfer. */
 export function deleteTransfer(id: string): Promise<void> {
-  return apiFetch(`/api/transfers/${id}`, { method: 'DELETE' }).then((res) => {
-    if (!res.ok) return res.text().then((t) => { throw new Error(t || `HTTP ${res.status}`) })
-  })
+  // apiJson turns an error response into its `message` (not the raw JSON); a 204 has no body.
+  return apiJson<void>(`/api/transfers/${id}`, { method: 'DELETE' })
 }

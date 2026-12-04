@@ -1,4 +1,4 @@
-import { apiFetch, apiJson } from './client'
+import { apiJson } from './client'
 import type { AccountRequest, AccountResponse } from '@/types/api'
 
 export function listAccounts(): Promise<AccountResponse[]> {
@@ -24,7 +24,6 @@ export function updateAccount(id: string, body: AccountRequest): Promise<Account
 }
 
 export function deleteAccount(id: string): Promise<void> {
-  return apiFetch(`/api/accounts/${id}`, { method: 'DELETE' }).then((res) => {
-    if (!res.ok) return res.text().then((t) => { throw new Error(t || `HTTP ${res.status}`) })
-  })
+  // apiJson turns an error response into its `message` (not the raw JSON); a 204 has no body.
+  return apiJson<void>(`/api/accounts/${id}`, { method: 'DELETE' })
 }

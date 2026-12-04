@@ -1,4 +1,4 @@
-import { apiFetch, apiJson } from './client'
+import { apiJson } from './client'
 import type { CategoryRequest, CategoryResponse } from '@/types/api'
 
 export function listCategories(): Promise<CategoryResponse[]> {
@@ -24,7 +24,6 @@ export function updateCategory(id: string, body: CategoryRequest): Promise<Categ
 }
 
 export function deleteCategory(id: string): Promise<void> {
-  return apiFetch(`/api/categories/${id}`, { method: 'DELETE' }).then((res) => {
-    if (!res.ok) return res.text().then((t) => { throw new Error(t || `HTTP ${res.status}`) })
-  })
+  // apiJson turns an error response into its `message` (not the raw JSON); a 204 has no body.
+  return apiJson<void>(`/api/categories/${id}`, { method: 'DELETE' })
 }

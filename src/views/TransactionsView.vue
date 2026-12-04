@@ -143,6 +143,8 @@ const pageSize = 20
 const showForm = ref(false)
 const form = ref(newTxnForm())
 const editingTxnId = ref<string | null>(null)
+/** Type of the last transaction added; a new form starts with it, so several transfers can be entered in a row. */
+const lastAddedKind = ref<TxnKind>('EXPENSE')
 /** Set while editing one side of a transfer: the form then edits (and Delete deletes) the whole transfer. */
 const editingTransferId = ref<string | null>(null)
 /** Editing a transfer whose other account was deleted: it can only be deleted. */
@@ -333,6 +335,7 @@ async function openAddForm() {
   editingTxnId.value = null
   editingTransferId.value = null
   form.value = newTxnForm()
+  form.value.kind = lastAddedKind.value
   // Viewing one account: a new transaction is most likely for it.
   form.value.accountId = filters.value.accountId
   showForm.value = true
@@ -400,6 +403,7 @@ async function submitTxn() {
       form.value = newTxnForm()
     } else {
       await createTransaction(body)
+      lastAddedKind.value = form.value.kind
       const keepAccountId = form.value.accountId
       form.value = newTxnForm()
       form.value.accountId = keepAccountId
@@ -430,6 +434,7 @@ async function submitTransfer(amount: number, posted: boolean) {
       form.value = newTxnForm()
     } else {
       await createTransfer(body)
+      lastAddedKind.value = 'TRANSFER'
       const keepAccountId = form.value.accountId
       form.value = newTxnForm()
       form.value.accountId = keepAccountId

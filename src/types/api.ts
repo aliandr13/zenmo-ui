@@ -94,7 +94,7 @@ export interface TxnResponse {
   createdAt: string
   /** Set when this row is one side of a transfer between two accounts (ZEN-054); edit it via `/api/transfers`. */
   transferId?: string | null
-  /** For a transfer side in a list response: the other side's account (`null` if that account was deleted). */
+  /** For a transfer side: the other side's account (`null` if that account was deleted, or not a transfer). */
   counterpartAccountId?: string | null
 }
 

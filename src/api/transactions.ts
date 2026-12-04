@@ -1,4 +1,4 @@
-import { apiFetch, apiJson } from './client'
+import { apiJson } from './client'
 import type { TxnRequest, TxnResponse, PageTxnResponse, TransactionsQuery } from '@/types/api'
 
 /** Build query string. Backend may use arg0=accountId, arg1=fromDate, arg2=toDate, or named params; try named first per README. */
@@ -37,7 +37,6 @@ export function updateTransaction(id: string, body: TxnRequest): Promise<TxnResp
 }
 
 export function deleteTransaction(id: string): Promise<void> {
-  return apiFetch(`/api/transactions/${id}`, { method: 'DELETE' }).then((res) => {
-    if (!res.ok) return res.text().then((t) => { throw new Error(t || `HTTP ${res.status}`) })
-  })
+  // apiJson turns an error response into its `message` (not the raw JSON); a 204 has no body.
+  return apiJson<void>(`/api/transactions/${id}`, { method: 'DELETE' })
 }
