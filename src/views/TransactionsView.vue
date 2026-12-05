@@ -7,13 +7,18 @@ import {
   updateTransaction,
   deleteTransaction,
 } from '@/api/transactions'
+import { createTransfer, updateTransfer, deleteTransfer } from '@/api/transfers'
 import { listAccounts } from '@/api/accounts'
 import { listCategories } from '@/api/categories'
-import type { TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
+import type { TransferRequest, TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
-import { accountOptionLabel, sortAccountsForPicker } from '@/composables/useAccountTableFormatters'
+import {
+  accountOptionLabel,
+  formatBalanceAbs,
+  sortAccountsForPicker,
+} from '@/composables/useAccountTableFormatters'
 import {
   BButton,
   BForm,
@@ -23,7 +28,8 @@ import {
 } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 
-type TxnKind = 'EXPENSE' | 'INCOME'
+/** TRANSFER moves money between two of the user's accounts (ZEN-054); it has no category or merchant. */
+type TxnKind = 'EXPENSE' | 'INCOME' | 'TRANSFER'
 
 /** Today's date in the user's local timezone, as `YYYY-MM-DD` (`toISOString()` would give the UTC date). */
 function localToday(): string {
@@ -48,7 +54,10 @@ const ACCOUNT_DEFAULT_DAYS = 30
 function newTxnForm() {
   const today = localToday()
   return {
+    /** The account; for a transfer, the account the money leaves ("From"). */
     accountId: '',
+    /** Transfer only: the account the money goes to. */
+    toAccountId: '',
     categoryId: '',
     transactionDate: today,
     /** Only used (and sent) when `status` is POSTED. */
@@ -63,8 +72,24 @@ function newTxnForm() {
 }
 
 function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
+  if (t.transferId) {
+    // One side of a transfer: the outgoing side (negative) is on the From account. A deleted other account is ''.
+    const other = t.counterpartAccountId ?? ''
+    return {
+      ...newTxnForm(),
+      accountId: t.amount < 0 ? t.accountId : other,
+      toAccountId: t.amount < 0 ? other : t.accountId,
+      transactionDate: t.transactionDate,
+      postDate: t.postDate ?? (t.status === 'POSTED' ? t.transactionDate : ''),
+      kind: 'TRANSFER',
+      amount: Math.abs(t.amount),
+      description: t.description ?? '',
+      status: t.status,
+    }
+  }
   return {
     accountId: t.accountId,
+    toAccountId: '',
     categoryId: t.categoryId ?? '',
     transactionDate: t.transactionDate,
     // Rows posted before ZEN-025 have no post date; prefill the transaction date so the form can be saved.
@@ -118,15 +143,84 @@ const pageSize = 20
 const showForm = ref(false)
 const form = ref(newTxnForm())
 const editingTxnId = ref<string | null>(null)
+/** Type of the last transaction added; a new form starts with it, so several transfers can be entered in a row. */
+const lastAddedKind = ref<TxnKind>('EXPENSE')
+/** Set while editing one side of a transfer: the form then edits (and Delete deletes) the whole transfer. */
+const editingTransferId = ref<string | null>(null)
+/** Editing a transfer whose other account was deleted: it can only be deleted. */
+const editingIncompleteTransfer = computed(
+  () => !!editingTransferId.value && (!form.value.accountId || !form.value.toAccountId),
+)
 const submitting = ref(false)
 const deleting = ref(false)
 const showDeleteModal = ref(false)
 const pendingDeleteId = ref<string | null>(null)
+/** Set when the pending delete is a transfer: both sides are deleted. */
+const pendingDeleteTransferId = ref<string | null>(null)
 
 /** Transactions always use the selected account's currency (the API rejects a mismatch). */
 const formCurrency = computed(
   () => accounts.value.find((a) => a.id === form.value.accountId)?.currency ?? '',
 )
+
+const isTransfer = computed(() => form.value.kind === 'TRANSFER')
+
+/** Transfer "From" choices: archived accounts are left out, unless the edited transfer already uses them. */
+const transferFromAccounts = computed(() =>
+  pickerAccounts.value.filter((a) => !a.archived || a.id === form.value.accountId),
+)
+
+/** Transfer "To" choices: another, non-archived account in the From account's currency (same-currency only). */
+const transferToAccounts = computed(() =>
+  pickerAccounts.value.filter(
+    (a) =>
+      a.id !== form.value.accountId &&
+      (!formCurrency.value || a.currency === formCurrency.value) &&
+      (!a.archived || a.id === form.value.toAccountId),
+  ),
+)
+
+/**
+ * When the user picks another From account, a To account that no longer fits (the same account, or another
+ * currency) is cleared. Only reacts to the user changing From in the open form — not to opening a form or to the
+ * account list (re)loading — so a saved transfer's To account is never cleared while accounts are missing or loading.
+ */
+watch(
+  () => [form.value, form.value.accountId] as const,
+  ([f, fromId], [oldF]) => {
+    if (f !== oldF || !f.toAccountId) return
+    if (f.toAccountId === fromId) {
+      f.toAccountId = ''
+      return
+    }
+    const from = accounts.value.find((a) => a.id === fromId)
+    const to = accounts.value.find((a) => a.id === f.toAccountId)
+    if (from && to && from.currency !== to.currency) f.toAccountId = ''
+  },
+)
+
+/**
+ * Rows to show. With "All accounts", both sides of a transfer are on the page: they are merged into one row (the
+ * outgoing side, so the Account column is the From account). Filtered by account, only that account's side is listed.
+ * A side whose other side is not on this page (page boundary, deleted account) is shown on its own.
+ */
+const displayRows = computed<{ txn: TxnResponse; merged: boolean }[]>(() => {
+  const content = page.value?.content ?? []
+  if (filters.value.accountId) return content.map((txn) => ({ txn, merged: false }))
+  const sidesOnPage = new Map<string, number>()
+  for (const t of content) {
+    if (t.transferId) sidesOnPage.set(t.transferId, (sidesOnPage.get(t.transferId) ?? 0) + 1)
+  }
+  return content
+    .filter((t) => !t.transferId || sidesOnPage.get(t.transferId) === 1 || t.amount < 0)
+    .map((txn) => ({ txn, merged: !!txn.transferId && sidesOnPage.get(txn.transferId) === 2 }))
+})
+
+/** Description prefix of a transfer side, e.g. "To AmEx - Credit" / "From Checking - Checking". */
+function transferLabel(t: TxnResponse): string {
+  const other = t.counterpartAccountId ? accountLabel(t.counterpartAccountId) : 'deleted account'
+  return t.amount < 0 ? `To ${other}` : `From ${other}`
+}
 
 async function loadAccountsAndCategories() {
   try {
@@ -239,7 +333,9 @@ async function openAddForm() {
   if (submitting.value || deleting.value) return
   formError.value = ''
   editingTxnId.value = null
+  editingTransferId.value = null
   form.value = newTxnForm()
+  form.value.kind = lastAddedKind.value
   // Viewing one account: a new transaction is most likely for it.
   form.value.accountId = filters.value.accountId
   showForm.value = true
@@ -250,6 +346,7 @@ async function openEditForm(t: TxnResponse) {
   if (submitting.value || deleting.value) return
   formError.value = ''
   editingTxnId.value = t.id
+  editingTransferId.value = t.transferId ?? null
   form.value = txnToForm(t)
   showForm.value = true
   await scrollToForm()
@@ -259,11 +356,16 @@ function closeTxnForm() {
   showForm.value = false
   formError.value = ''
   editingTxnId.value = null
+  editingTransferId.value = null
 }
 
 async function submitTxn() {
   if (!form.value.accountId) {
-    formError.value = 'Select an account'
+    formError.value = isTransfer.value ? 'Select the account to transfer from' : 'Select an account'
+    return
+  }
+  if (isTransfer.value && !form.value.toAccountId) {
+    formError.value = 'Select the account to transfer to'
     return
   }
   const magnitude = Math.abs(Number(form.value.amount) || 0)
@@ -278,6 +380,10 @@ async function submitTxn() {
   }
   submitting.value = true
   formError.value = ''
+  if (isTransfer.value) {
+    await submitTransfer(magnitude, posted)
+    return
+  }
   const body: TxnRequest = {
     accountId: form.value.accountId,
     categoryId: form.value.categoryId || undefined,
@@ -293,9 +399,11 @@ async function submitTxn() {
     if (editingTxnId.value) {
       await updateTransaction(editingTxnId.value, body)
       editingTxnId.value = null
+      editingTransferId.value = null
       form.value = newTxnForm()
     } else {
       await createTransaction(body)
+      lastAddedKind.value = form.value.kind
       const keepAccountId = form.value.accountId
       form.value = newTxnForm()
       form.value.accountId = keepAccountId
@@ -309,9 +417,43 @@ async function submitTxn() {
   }
 }
 
+/** Save branch of submitTxn() for a transfer (create, or update the transfer the edited row belongs to). */
+async function submitTransfer(amount: number, posted: boolean) {
+  const body: TransferRequest = {
+    fromAccountId: form.value.accountId,
+    toAccountId: form.value.toAccountId,
+    amount,
+    transactionDate: form.value.transactionDate,
+    postDate: posted ? form.value.postDate : null,
+    description: form.value.description.trim() || undefined,
+    status: form.value.status,
+  }
+  try {
+    if (editingTransferId.value) {
+      await updateTransfer(editingTransferId.value, body)
+      form.value = newTxnForm()
+    } else {
+      await createTransfer(body)
+      lastAddedKind.value = 'TRANSFER'
+      const keepAccountId = form.value.accountId
+      form.value = newTxnForm()
+      form.value.accountId = keepAccountId
+    }
+    editingTxnId.value = null
+    editingTransferId.value = null
+    showForm.value = false
+    await Promise.all([loadTxns(), refreshAccounts()])
+  } catch (e) {
+    formError.value = e instanceof Error ? e.message : 'Failed to save'
+  } finally {
+    submitting.value = false
+  }
+}
+
 function openDeleteModal() {
   if (!editingTxnId.value) return
   pendingDeleteId.value = editingTxnId.value
+  pendingDeleteTransferId.value = editingTransferId.value
   deleteError.value = ''
   showDeleteModal.value = true
 }
@@ -325,9 +467,11 @@ async function confirmDelete(hide: (trigger?: string) => void) {
   deleting.value = true
   deleteError.value = ''
   try {
-    await deleteTransaction(id)
+    if (pendingDeleteTransferId.value) await deleteTransfer(pendingDeleteTransferId.value)
+    else await deleteTransaction(id)
     hide('ok')
     pendingDeleteId.value = null
+    pendingDeleteTransferId.value = null
     closeTxnForm()
     await Promise.all([loadTxns(), refreshAccounts()])
   } catch (e) {
@@ -396,7 +540,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             </thead>
             <tbody>
               <tr
-                v-for="t in page.content"
+                v-for="{ txn: t, merged } in displayRows"
                 :key="t.id"
                 class="txn-table-row"
                 :class="{ 'table-active': editingTxnId === t.id }"
@@ -406,10 +550,24 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <td>{{ t.transactionDate }}</td>
                 <td>{{ t.postDate || '—' }}</td>
                 <td>{{ accountLabel(t.accountId) }}</td>
-                <td>{{ t.description || '—' }}</td>
+                <td v-if="t.transferId">
+                  <span class="text-body-secondary" title="Transfer between your accounts">
+                    <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}</span
+                  ><template v-if="t.description"> · {{ t.description }}</template>
+                </td>
+                <td v-else>{{ t.description || '—' }}</td>
                 <td>{{ t.merchant || '—' }}</td>
                 <td class="text-end">
-                  <SignedAmount :value="t.amount" :currency="t.currency" negative-label="expense" />
+                  <!-- A merged transfer doesn't change the total: show the amount without sign or color. -->
+                  <span v-if="merged" title="Transfer between your accounts">
+                    {{ formatBalanceAbs(t.amount, t.currency) }}
+                  </span>
+                  <SignedAmount
+                    v-else
+                    :value="t.amount"
+                    :currency="t.currency"
+                    :negative-label="t.transferId ? 'transfer out' : 'expense'"
+                  />
                 </td>
                 <td>
                   <span
@@ -458,15 +616,93 @@ async function confirmDelete(hide: (trigger?: string) => void) {
         class="card border mb-4"
       >
         <div class="card-body">
-          <h2 class="h5 card-title">{{ editingTxnId ? 'Edit transaction' : 'New transaction' }}</h2>
+          <h2 class="h5 card-title">
+            {{ editingTransferId ? 'Edit transfer' : editingTxnId ? 'Edit transaction' : 'New transaction' }}
+          </h2>
           <BForm @submit.prevent="submitTxn" class="transaction-form">
-            <BFormGroup label="Account *" label-for="txn-account" class="mb-3">
+            <BFormGroup label="Type" class="mb-3">
+              <div class="btn-group w-100" role="group" aria-label="Transaction type">
+                <input
+                  id="txn-kind-expense"
+                  v-model="form.kind"
+                  type="radio"
+                  class="btn-check"
+                  value="EXPENSE"
+                  autocomplete="off"
+                  :disabled="!!editingTransferId"
+                />
+                <label class="btn btn-outline-danger" for="txn-kind-expense">Expense</label>
+                <input
+                  id="txn-kind-income"
+                  v-model="form.kind"
+                  type="radio"
+                  class="btn-check"
+                  value="INCOME"
+                  autocomplete="off"
+                  :disabled="!!editingTransferId"
+                />
+                <label class="btn btn-outline-success" for="txn-kind-income">Income / refund</label>
+                <input
+                  id="txn-kind-transfer"
+                  v-model="form.kind"
+                  type="radio"
+                  class="btn-check"
+                  value="TRANSFER"
+                  autocomplete="off"
+                  :disabled="!!editingTxnId && !editingTransferId"
+                />
+                <label class="btn btn-outline-primary" for="txn-kind-transfer">Transfer</label>
+              </div>
+              <div v-if="isTransfer" class="form-text">
+                Moves money between your accounts, e.g. paying a credit card from checking. Not counted as an
+                expense or income.
+              </div>
+            </BFormGroup>
+            <template v-if="isTransfer">
+              <p v-if="editingIncompleteTransfer" class="text-warning-emphasis small">
+                The other account of this transfer was deleted. The transfer can only be deleted.
+              </p>
+              <BFormGroup label="From account *" label-for="txn-from-account" class="mb-3">
+                <select
+                  id="txn-from-account"
+                  v-model="form.accountId"
+                  class="form-select"
+                  required
+                  :disabled="editingIncompleteTransfer"
+                >
+                  <option value="">Select</option>
+                  <option v-for="a in transferFromAccounts" :key="a.id" :value="a.id">
+                    {{ accountOptionLabel(a) }}
+                  </option>
+                </select>
+              </BFormGroup>
+              <BFormGroup
+                label="To account *"
+                label-for="txn-to-account"
+                class="mb-3"
+                description="Only accounts in the same currency."
+              >
+                <select
+                  id="txn-to-account"
+                  v-model="form.toAccountId"
+                  class="form-select"
+                  required
+                  :disabled="editingIncompleteTransfer"
+                >
+                  <option value="">Select</option>
+                  <option v-for="a in transferToAccounts" :key="a.id" :value="a.id">
+                    {{ accountOptionLabel(a) }}
+                  </option>
+                </select>
+              </BFormGroup>
+            </template>
+            <BFormGroup v-else label="Account *" label-for="txn-account" class="mb-3">
               <select id="txn-account" v-model="form.accountId" class="form-select" required>
                 <option value="">Select</option>
                 <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
               </select>
             </BFormGroup>
-            <BFormGroup label="Category" label-for="txn-category" class="mb-3">
+            <BFormGroup v-if="!isTransfer" label="Category" label-for="txn-category" class="mb-3">
               <select id="txn-category" v-model="form.categoryId" class="form-select">
                 <option value="">None</option>
                 <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
@@ -481,36 +717,16 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 class="form-control"
               />
             </BFormGroup>
-            <BFormGroup label="Type" class="mb-3">
-              <div class="btn-group w-100" role="group" aria-label="Transaction type">
-                <input
-                  id="txn-kind-expense"
-                  v-model="form.kind"
-                  type="radio"
-                  class="btn-check"
-                  value="EXPENSE"
-                  autocomplete="off"
-                />
-                <label class="btn btn-outline-danger" for="txn-kind-expense">Expense</label>
-                <input
-                  id="txn-kind-income"
-                  v-model="form.kind"
-                  type="radio"
-                  class="btn-check"
-                  value="INCOME"
-                  autocomplete="off"
-                />
-                <label class="btn btn-outline-success" for="txn-kind-income">Income / refund</label>
-              </div>
-            </BFormGroup>
             <BFormGroup
               label="Amount *"
               label-for="txn-amount"
               class="mb-3"
               :description="
-                form.kind === 'EXPENSE'
-                  ? 'Decreases the account balance when posted.'
-                  : 'Increases the account balance when posted.'
+                form.kind === 'TRANSFER'
+                  ? 'Leaves the From account and is added to the To account when posted.'
+                  : form.kind === 'EXPENSE'
+                    ? 'Decreases the account balance when posted.'
+                    : 'Increases the account balance when posted.'
               "
             >
               <div class="input-group">
@@ -564,7 +780,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 class="form-control"
               />
             </BFormGroup>
-            <BFormGroup label="Merchant" label-for="txn-merchant" class="mb-3">
+            <BFormGroup v-if="!isTransfer" label="Merchant" label-for="txn-merchant" class="mb-3">
               <BFormInput id="txn-merchant" v-model="form.merchant" />
             </BFormGroup>
             <BFormGroup label="Description" label-for="txn-description" class="mb-3">
@@ -573,7 +789,11 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <ErrorAlert v-model="formError" class="mb-3" />
             <div class="d-flex justify-content-between align-items-center gap-2 transaction-form-actions">
               <div class="d-flex gap-2">
-                <BButton type="submit" variant="primary" :disabled="submitting || deleting">
+                <BButton
+                  type="submit"
+                  variant="primary"
+                  :disabled="submitting || deleting || editingIncompleteTransfer"
+                >
                   {{ submitting ? 'Saving…' : 'Save' }}
                 </BButton>
                 <BButton
@@ -610,7 +830,13 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       header-close-class="btn-close-white"
     >
       <p class="mb-0">
-        Are you sure you want to delete this transaction? This action cannot be undone.
+        <template v-if="pendingDeleteTransferId">
+          Are you sure you want to delete this transfer? Both sides (on both accounts) are deleted. This action
+          cannot be undone.
+        </template>
+        <template v-else>
+          Are you sure you want to delete this transaction? This action cannot be undone.
+        </template>
       </p>
       <ErrorAlert v-model="deleteError" class="mt-3 mb-0" />
       <template #footer="{ hide }">

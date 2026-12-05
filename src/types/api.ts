@@ -92,6 +92,38 @@ export interface TxnResponse {
   merchant?: string
   status: TxnStatus
   createdAt: string
+  /** Set when this row is one side of a transfer between two accounts (ZEN-054); edit it via `/api/transfers`. */
+  transferId?: string | null
+  /** For a transfer side: the other side's account (`null` if that account was deleted, or not a transfer). */
+  counterpartAccountId?: string | null
+}
+
+/** Move `amount` (positive) from one account to another of the same currency (ZEN-054). */
+export interface TransferRequest {
+  fromAccountId: string
+  toAccountId: string
+  amount: number
+  transactionDate: string
+  /** Required when `status` is POSTED; send `null` for PENDING. */
+  postDate: string | null
+  description?: string
+  status: TxnStatus
+}
+
+export interface TransferResponse {
+  id: string
+  /** `null` if that account (and so that side of the transfer) was deleted. */
+  fromAccountId: string | null
+  toAccountId: string | null
+  outTransactionId: string | null
+  inTransactionId: string | null
+  amount: number
+  currency: string
+  transactionDate: string
+  postDate?: string | null
+  description?: string | null
+  status: TxnStatus
+  createdAt: string
 }
 
 export interface Pageable {
