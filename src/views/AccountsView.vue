@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { listAccounts, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
-import type { AccountResponse, AccountType } from '@/types/api'
+import { listAccounts, getAccount, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
+import type { AccountPatchRequest, AccountRequest, AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
   closingDaysLeft,
@@ -21,7 +21,7 @@ import {
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
-import { BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
+import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal, BSpinner } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 
 const isNarrowViewport = useNarrowViewport()
@@ -41,7 +41,9 @@ function newAccountForm() {
   }
 }
 
-function accountToForm(a: AccountResponse) {
+type AccountForm = ReturnType<typeof newAccountForm>
+
+function accountToForm(a: AccountResponse): AccountForm {
   const row = {
     name: a.name,
     type: a.type,
@@ -203,7 +205,46 @@ const showForm = ref(false)
 const editingAccountId = ref<string | null>(null)
 const selectedAccountId = ref<string | null>(null)
 const form = ref(newAccountForm())
+/** The edit form as it opened (null while adding); {@link submitAccount} sends only the fields that differ from it. */
+const originalForm = ref<AccountForm | null>(null)
+
+/** Empty number input: null/undefined/NaN, or '' from a cleared `v-model.number` input. */
+function isEmptyNumber(n: number | undefined): boolean {
+  return n == null || (n as unknown) === '' || Number.isNaN(Number(n))
+}
+
+/** True if a number input differs from its original value; all empty values count as one value. */
+function numberChanged(value: number | undefined, original: number | undefined): boolean {
+  if (isEmptyNumber(value) || isEmptyNumber(original)) return isEmptyNumber(value) !== isEmptyNumber(original)
+  return Number(value) !== Number(original)
+}
+
+/**
+ * ZEN-047: the PATCH body for an edit, with only the fields the user changed. A field left out keeps its stored value
+ * on the server, so e.g. a transaction posted while the form is open isn't overwritten by the balance the form loaded.
+ * Credit fields are only sent for a credit account; leaving CREDIT makes the server clear them.
+ */
+function buildPatch(f: AccountForm, orig: AccountForm): AccountPatchRequest {
+  const patch: AccountPatchRequest = {}
+  if (f.name.trim() !== orig.name.trim()) patch.name = f.name
+  if (f.type !== orig.type) patch.type = f.type
+  if (f.currency !== orig.currency) patch.currency = f.currency
+  if (numberChanged(f.currentBalance, orig.currentBalance)) patch.currentBalance = f.currentBalance
+  if (f.type === 'CREDIT') {
+    if (numberChanged(f.creditLimit, orig.creditLimit)) patch.creditLimit = f.creditLimit
+    // ZEN-058: an emptied statement balance is sent as 0 (leaving it out would keep the old value).
+    if (numberChanged(f.statementBalance, orig.statementBalance)) {
+      patch.statementBalance = isEmptyNumber(f.statementBalance) ? 0 : f.statementBalance
+    }
+    if (numberChanged(f.paymentDueDay, orig.paymentDueDay)) patch.paymentDueDay = f.paymentDueDay
+    if (numberChanged(f.closingDay, orig.closingDay)) patch.closingDay = f.closingDay
+  }
+  return patch
+}
 const submitting = ref(false)
+/** The edit form is waiting for the account reload (see {@link openEditForm}). */
+const refreshing = ref(false)
+const refreshWarning = ref('')
 const deleting = ref(false)
 const showDeleteModal = ref(false)
 
@@ -241,20 +282,49 @@ async function openAddForm() {
   selectedAccountId.value = null
   showDeleteModal.value = false
   form.value = newAccountForm()
+  originalForm.value = null
+  refreshing.value = false
+  refreshWarning.value = ''
   formError.value = ''
   showForm.value = true
   await nextTick()
   document.getElementById('account-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+/**
+ * Opens the edit form at once with the list values, then reloads the account: the list may be out of date, and the
+ * opening values decide what {@link submitAccount} sends. While it loads the inputs and Save are disabled (so nothing
+ * typed is replaced); if the reload fails, the form keeps the list values and shows a warning.
+ */
 async function openEditForm(a: AccountResponse) {
   editingAccountId.value = a.id
   selectedAccountId.value = a.id
   form.value = accountToForm(a)
+  originalForm.value = accountToForm(a)
   formError.value = ''
+  refreshWarning.value = ''
+  refreshing.value = true
   showForm.value = true
   await nextTick()
   document.getElementById('account-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  let fresh: AccountResponse | null = null
+  try {
+    fresh = await getAccount(a.id)
+  } catch (e) {
+    console.error('Failed to reload account before editing; using the list values', e)
+  }
+  // Another account (or Add/close) was picked while loading: leave the newer form alone.
+  if (editingAccountId.value !== a.id || !refreshing.value) return
+  refreshing.value = false
+  if (!fresh) {
+    refreshWarning.value =
+      "Couldn't load the latest values for this account. The form shows the values from the list, which may be out of date."
+    return
+  }
+  const i = accounts.value.findIndex((x) => x.id === fresh.id)
+  if (i >= 0) accounts.value[i] = fresh
+  form.value = accountToForm(fresh)
+  originalForm.value = accountToForm(fresh)
 }
 
 /** A row opens the account's transactions with its summary card; editing is the card's "Edit account" button. */
@@ -266,8 +336,27 @@ function closeAccountForm() {
   showForm.value = false
   editingAccountId.value = null
   selectedAccountId.value = null
+  originalForm.value = null
+  refreshing.value = false
+  refreshWarning.value = ''
   showDeleteModal.value = false
   formError.value = ''
+}
+
+/** The POST body for a new account. */
+function createPayload(f: AccountForm): AccountRequest {
+  const credit = f.type === 'CREDIT'
+  return {
+    name: f.name,
+    type: f.type,
+    currency: f.currency,
+    creditLimit: credit ? f.creditLimit : undefined,
+    statementBalance: credit && !isEmptyNumber(f.statementBalance) ? f.statementBalance : undefined,
+    paymentDueDay: credit ? f.paymentDueDay : undefined,
+    closingDay: credit ? f.closingDay : undefined,
+    // Credit balances are stored negative (owed); on create the user enters the owed amount as a positive number.
+    currentBalance: credit ? -f.currentBalance : f.currentBalance,
+  }
 }
 
 async function submitAccount() {
@@ -295,36 +384,20 @@ async function submitAccount() {
   }
   submitting.value = true
   formError.value = ''
-  const stmt = form.value.type === 'CREDIT' ? form.value.statementBalance : undefined
-  const statementBalance =
-    form.value.type === 'CREDIT' &&
-    stmt != null &&
-    !Number.isNaN(stmt) &&
-    Number.isFinite(stmt)
-      ? stmt
-      : undefined
-  const payload = {
-    name: form.value.name,
-    type: form.value.type,
-    currency: form.value.currency,
-    creditLimit: form.value.type === 'CREDIT' ? form.value.creditLimit : undefined,
-    statementBalance,
-    paymentDueDay: form.value.type === 'CREDIT' ? form.value.paymentDueDay : undefined,
-    closingDay: form.value.type === 'CREDIT' ? form.value.closingDay : undefined,
-    // Credit balances are stored negative (owed). On create the user enters the owed amount as a positive number,
-    // so flip the sign; the edit form shows and sends the stored value as is.
-    currentBalance: !editingAccountId.value && form.value.type === 'CREDIT' ? -bal : bal,
-  }
   try {
     const id = editingAccountId.value
-    if (id) {
-      await updateAccount(id, payload)
+    const orig = originalForm.value
+    if (id && orig) {
+      const patch = buildPatch(form.value, orig)
+      if (Object.keys(patch).length > 0) await updateAccount(id, patch)
     } else {
-      await createAccount(payload)
+      await createAccount(createPayload(form.value))
     }
     form.value = newAccountForm()
     editingAccountId.value = null
     selectedAccountId.value = null
+    originalForm.value = null
+    refreshWarning.value = ''
     showForm.value = false
     await load()
   } catch (e) {
@@ -601,109 +674,115 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
         <div class="card-body">
           <h2 class="h5 card-title">{{ editingAccountId ? 'Edit account' : 'New account' }}</h2>
           <BForm @submit.prevent="submitAccount" class="account-form">
-            <BFormGroup label="Type" label-for="acc-type" class="mb-3">
-              <select
-                id="acc-type"
-                v-model="form.type"
-                class="form-select"
-                :disabled="!!editingAccountId"
-                required
+            <p v-if="refreshing" class="text-muted small mb-3" role="status">
+              <BSpinner small class="me-1" /> Loading latest values…
+            </p>
+            <BAlert :model-value="!!refreshWarning" variant="warning" class="mb-3">{{ refreshWarning }}</BAlert>
+            <fieldset :disabled="refreshing">
+              <BFormGroup label="Type" label-for="acc-type" class="mb-3">
+                <select
+                  id="acc-type"
+                  v-model="form.type"
+                  class="form-select"
+                  :disabled="!!editingAccountId"
+                  required
+                >
+                  <option value="CREDIT">Credit</option>
+                  <option value="CHECKING">Checking</option>
+                  <option value="CASH">Cash</option>
+                  <option value="SAVINGS">Savings</option>
+                </select>
+              </BFormGroup>
+              <BFormGroup label="Name" label-for="acc-name" class="mb-3">
+                <BFormInput id="acc-name" v-model="form.name" required />
+              </BFormGroup>
+              <BFormGroup label="Currency (3 letters)" label-for="acc-currency" class="mb-3">
+                <BFormInput id="acc-currency" v-model="form.currency" maxlength="3" required />
+              </BFormGroup>
+              <BFormGroup label="Current balance *" label-for="acc-balance" class="mb-3">
+                <input
+                  id="acc-balance"
+                  v-model.number="form.currentBalance"
+                  type="number"
+                  step="0.01"
+                  required
+                  class="form-control"
+                />
+                <div v-if="form.type === 'CREDIT' && !editingAccountId" class="form-text">
+                  Enter the amount you owe (e.g. 200 = you owe 200).
+                </div>
+                <div v-else-if="form.type === 'CREDIT'" class="form-text">
+                  Owed amounts are negative (e.g. -200 = you owe 200).
+                </div>
+              </BFormGroup>
+              <BFormGroup
+                v-if="form.type === 'CREDIT'"
+                label="Statement balance (optional)"
+                label-for="acc-statement"
+                class="mb-3"
               >
-                <option value="CREDIT">Credit</option>
-                <option value="CHECKING">Checking</option>
-                <option value="CASH">Cash</option>
-                <option value="SAVINGS">Savings</option>
-              </select>
-            </BFormGroup>
-            <BFormGroup label="Name" label-for="acc-name" class="mb-3">
-              <BFormInput id="acc-name" v-model="form.name" required />
-            </BFormGroup>
-            <BFormGroup label="Currency (3 letters)" label-for="acc-currency" class="mb-3">
-              <BFormInput id="acc-currency" v-model="form.currency" maxlength="3" required />
-            </BFormGroup>
-            <BFormGroup label="Current balance *" label-for="acc-balance" class="mb-3">
-              <input
-                id="acc-balance"
-                v-model.number="form.currentBalance"
-                type="number"
-                step="0.01"
-                required
-                class="form-control"
-              />
-              <div v-if="form.type === 'CREDIT' && !editingAccountId" class="form-text">
-                Enter the amount you owe (e.g. 200 = you owe 200).
-              </div>
-              <div v-else-if="form.type === 'CREDIT'" class="form-text">
-                Owed amounts are negative (e.g. -200 = you owe 200).
-              </div>
-            </BFormGroup>
-            <BFormGroup
-              v-if="form.type === 'CREDIT'"
-              label="Statement balance (optional)"
-              label-for="acc-statement"
-              class="mb-3"
-            >
-              <input
-                id="acc-statement"
-                v-model.number="form.statementBalance"
-                type="number"
-                step="0.01"
-                class="form-control"
-              />
-            </BFormGroup>
-            <BFormGroup
-              v-if="form.type === 'CREDIT'"
-              label="Credit limit *"
-              label-for="acc-limit"
-              class="mb-3"
-            >
-              <input
-                id="acc-limit"
-                v-model.number="form.creditLimit"
-                type="number"
-                step="0.01"
-                required
-                class="form-control"
-              />
-            </BFormGroup>
-            <BFormGroup
-              v-if="form.type === 'CREDIT'"
-              label="Payment due date (day 1–31) *"
-              label-for="acc-due"
-              class="mb-3"
-            >
-              <input
-                id="acc-due"
-                v-model.number="form.paymentDueDay"
-                type="number"
-                min="1"
-                max="31"
-                required
-                placeholder="e.g. 15"
-                class="form-control"
-              />
-            </BFormGroup>
-            <BFormGroup
-              v-if="form.type === 'CREDIT'"
-              label="Closing day (1–31) *"
-              label-for="acc-closing"
-              class="mb-3"
-            >
-              <input
-                id="acc-closing"
-                v-model.number="form.closingDay"
-                type="number"
-                min="1"
-                max="31"
-                required
-                placeholder="e.g. 15"
-                class="form-control"
-              />
-            </BFormGroup>
+                <input
+                  id="acc-statement"
+                  v-model.number="form.statementBalance"
+                  type="number"
+                  step="0.01"
+                  class="form-control"
+                />
+              </BFormGroup>
+              <BFormGroup
+                v-if="form.type === 'CREDIT'"
+                label="Credit limit *"
+                label-for="acc-limit"
+                class="mb-3"
+              >
+                <input
+                  id="acc-limit"
+                  v-model.number="form.creditLimit"
+                  type="number"
+                  step="0.01"
+                  required
+                  class="form-control"
+                />
+              </BFormGroup>
+              <BFormGroup
+                v-if="form.type === 'CREDIT'"
+                label="Payment due date (day 1–31) *"
+                label-for="acc-due"
+                class="mb-3"
+              >
+                <input
+                  id="acc-due"
+                  v-model.number="form.paymentDueDay"
+                  type="number"
+                  min="1"
+                  max="31"
+                  required
+                  placeholder="e.g. 15"
+                  class="form-control"
+                />
+              </BFormGroup>
+              <BFormGroup
+                v-if="form.type === 'CREDIT'"
+                label="Closing day (1–31) *"
+                label-for="acc-closing"
+                class="mb-3"
+              >
+                <input
+                  id="acc-closing"
+                  v-model.number="form.closingDay"
+                  type="number"
+                  min="1"
+                  max="31"
+                  required
+                  placeholder="e.g. 15"
+                  class="form-control"
+                />
+              </BFormGroup>
+            </fieldset>
             <ErrorAlert v-model="formError" class="mb-3" />
             <div class="d-flex justify-content-between align-items-center gap-2 account-form-actions">
               <div class="d-flex gap-2">
-                <BButton type="submit" variant="primary" :disabled="submitting || deleting">
+                <BButton type="submit" variant="primary" :disabled="submitting || deleting || refreshing">
                   {{ submitting ? 'Saving…' : 'Save' }}
                 </BButton>
                 <BButton

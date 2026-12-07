@@ -1,5 +1,5 @@
 import { apiJson } from './client'
-import type { AccountRequest, AccountResponse } from '@/types/api'
+import type { AccountPatchRequest, AccountRequest, AccountResponse } from '@/types/api'
 
 export function listAccounts(): Promise<AccountResponse[]> {
   return apiJson<AccountResponse[]>('/api/accounts')
@@ -16,9 +16,10 @@ export function createAccount(body: AccountRequest): Promise<AccountResponse> {
   })
 }
 
-export function updateAccount(id: string, body: AccountRequest): Promise<AccountResponse> {
+/** Partial update: send only the changed fields (see {@link AccountPatchRequest}). */
+export function updateAccount(id: string, body: AccountPatchRequest): Promise<AccountResponse> {
   return apiJson<AccountResponse>(`/api/accounts/${id}`, {
-    method: 'PUT',
+    method: 'PATCH',
     body: JSON.stringify(body),
   })
 }
