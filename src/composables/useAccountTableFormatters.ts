@@ -110,7 +110,36 @@ function calendarDaysBetweenUtc(
   return Math.round(ms / 86400000)
 }
 
-/** Next calendar occurrence of `dayOfMonth` (1–31): this month if today <= day, else next month. */
+/** Number of days in a month (`month` is 0-based, like `Date.getMonth()`). */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(year, month + 1, 0).getDate()
+}
+
+/**
+ * Day of month on which a monthly `dayOfMonth` (1–31) falls in the given month: the same day, or the month's last
+ * day when the month is shorter (31 → Feb 28/29, 31 → Apr 30).
+ */
+export function dayOfMonthIn(year: number, month: number, dayOfMonth: number): number {
+  return Math.min(dayOfMonth, daysInMonth(year, month))
+}
+
+/** Calendar days from today (local date) to the given local date; negative for past dates. */
+export function daysFromToday(date: Date): number {
+  const now = new Date()
+  return calendarDaysBetweenUtc(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  )
+}
+
+/**
+ * Next calendar occurrence of `dayOfMonth` (1–31): this month if it has not passed yet, else next month. Clamped to
+ * the month's last day when the month is shorter, so day 31 is Feb 28 rather than rolling over into March.
+ */
 function nextDayOfMonthInfo(dayOfMonth: number): {
   days: number
   dateStr: string
@@ -124,7 +153,7 @@ function nextDayOfMonthInfo(dayOfMonth: number): {
 
   let targetY = todayY
   let targetM = todayM
-  if (todayD > dayOfMonth) {
+  if (todayD > dayOfMonthIn(todayY, todayM, dayOfMonth)) {
     targetM += 1
     if (targetM > 11) {
       targetM = 0
@@ -132,7 +161,7 @@ function nextDayOfMonthInfo(dayOfMonth: number): {
     }
   }
 
-  const targetDate = new Date(targetY, targetM, dayOfMonth)
+  const targetDate = new Date(targetY, targetM, dayOfMonthIn(targetY, targetM, dayOfMonth))
   const dateStr = new Intl.DateTimeFormat(undefined, {
     month: 'long',
     day: 'numeric',
@@ -183,18 +212,35 @@ export function daysUntilClosingDay(a: AccountResponse): number | null {
   return nextDayOfMonthInfo(a.closingDay).days
 }
 
+export type DateUrgency = 'danger' | 'warning'
+
+/**
+ * Urgency of a date `days` away: 'danger' (red) within 3 days, 'warning' (yellow) under 7, null otherwise or when
+ * the date has passed. Single source of the thresholds for the account tables and the calendar card.
+ */
+export function dateUrgencyLevel(days: number): DateUrgency | null {
+  if (days < 0) return null
+  if (days <= 3) return 'danger'
+  if (days < 7) return 'warning'
+  return null
+}
+
+/** True when a payment due date should be flagged at all: there is a statement balance owed. */
+export function hasStatementBalanceOwed(a: AccountResponse): boolean {
+  const stmt = a.statementBalance
+  return stmt != null && !Number.isNaN(stmt) && stmt > 0
+}
+
 /** Bootstrap text classes for a date `days` away: red within 3 days (<= 3), yellow under 7, none otherwise. */
 function dateUrgencyClass(days: number): string {
-  if (days <= 3) return 'text-danger fw-semibold'
-  if (days < 7) return 'text-warning fw-semibold'
-  return ''
+  const level = dateUrgencyLevel(days)
+  return level ? `text-${level} fw-semibold` : ''
 }
 
 /** Bootstrap text classes when payment is soon and there is a statement balance owed. */
 export function paymentDueUrgencyClass(a: AccountResponse): string {
   if (a.type !== 'CREDIT' || a.paymentDueDay == null) return ''
-  const stmt = a.statementBalance
-  if (stmt == null || Number.isNaN(stmt) || stmt <= 0) return ''
+  if (!hasStatementBalanceOwed(a)) return ''
   return dateUrgencyClass(nextDayOfMonthInfo(a.paymentDueDay).days)
 }
 
