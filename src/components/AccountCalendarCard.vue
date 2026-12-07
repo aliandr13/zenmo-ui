@@ -69,7 +69,8 @@ function dayKey(d: CalendarDay): string {
 const selectedDay = computed(() => {
   if (!selectedKey.value) return null
   for (const week of weeks.value) {
-    for (const d of week) if (d.inMonth && dayKey(d) === selectedKey.value) return d
+    // A day can lose its events after the selection (account edited or deleted): then show no details box.
+    for (const d of week) if (d.inMonth && d.events.length && dayKey(d) === selectedKey.value) return d
   }
   return null
 })
@@ -114,7 +115,7 @@ function dayClasses(d: CalendarDay) {
     'cal-day--has-events': d.events.length > 0,
     'cal-day--danger': d.urgency === 'danger',
     'cal-day--warning': d.urgency === 'warning',
-    'cal-day--selected': d.inMonth && dayKey(d) === selectedKey.value,
+    'cal-day--selected': d === selectedDay.value,
   }
 }
 
