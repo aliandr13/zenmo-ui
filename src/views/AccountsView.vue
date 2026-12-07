@@ -21,6 +21,7 @@ import {
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
+import AccountCalendarCard from '@/components/AccountCalendarCard.vue'
 import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal, BSpinner } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 
@@ -561,57 +562,62 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
           <p v-else class="text-muted">No credit accounts.</p>
         </section>
 
-        <section class="mb-4">
-          <h2 class="h4">Checking &amp; cash</h2>
-          <div v-if="checkingAndCashAccounts.length" class="table-responsive account-compact-table-wrap">
-            <table class="table table-striped table-sm table-hover align-middle text-center">
-              <thead>
-                <tr>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(checkingSort.key, 'name', checkingSort.dir)"
+        <div class="row g-3 mb-4">
+          <section class="col-lg">
+            <h2 class="h4">Checking &amp; cash</h2>
+            <div v-if="checkingAndCashAccounts.length" class="table-responsive account-compact-table-wrap">
+              <table class="table table-striped table-sm table-hover align-middle text-center">
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                      :aria-sort="ariaSortFor(checkingSort.key, 'name', checkingSort.dir)"
+                    >
+                      <button type="button" class="sortable-th" @click="toggleCheckingSort('name')">
+                        Name
+                        <span v-if="checkingSort.key === 'name'" class="sort-indicator" aria-hidden="true">
+                          {{ checkingSort.dir === 'asc' ? '▲' : '▼' }}
+                        </span>
+                      </button>
+                    </th>
+                    <th
+                      scope="col"
+                      :aria-sort="ariaSortFor(checkingSort.key, 'currentBalance', checkingSort.dir)"
+                    >
+                      <button type="button" class="sortable-th" @click="toggleCheckingSort('currentBalance')">
+                        Current
+                        <span v-if="checkingSort.key === 'currentBalance'" class="sort-indicator" aria-hidden="true">
+                          {{ checkingSort.dir === 'asc' ? '▲' : '▼' }}
+                        </span>
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="a in sortedCheckingAndCashAccounts"
+                    :key="a.id"
+                    class="account-table-row"
+                    :class="{ 'table-active': selectedAccountId === a.id }"
+                    title="Show transactions"
+                    @click="showTransactions(a)"
                   >
-                    <button type="button" class="sortable-th" @click="toggleCheckingSort('name')">
-                      Name
-                      <span v-if="checkingSort.key === 'name'" class="sort-indicator" aria-hidden="true">
-                        {{ checkingSort.dir === 'asc' ? '▲' : '▼' }}
-                      </span>
-                    </button>
-                  </th>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(checkingSort.key, 'currentBalance', checkingSort.dir)"
-                  >
-                    <button type="button" class="sortable-th" @click="toggleCheckingSort('currentBalance')">
-                      Current
-                      <span v-if="checkingSort.key === 'currentBalance'" class="sort-indicator" aria-hidden="true">
-                        {{ checkingSort.dir === 'asc' ? '▲' : '▼' }}
-                      </span>
-                    </button>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="a in sortedCheckingAndCashAccounts"
-                  :key="a.id"
-                  class="account-table-row"
-                  :class="{ 'table-active': selectedAccountId === a.id }"
-                  title="Show transactions"
-                  @click="showTransactions(a)"
-                >
-                  <td>{{ a.name }}</td>
-                  <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
-                </tr>
-                <tr class="fw-semibold table-group-divider">
-                  <th scope="row">Total</th>
-                  <td><SignedAmount :value="checkingCurrentBalanceTotal" :currency="checkingTotalCurrency" /></td>
-                </tr>
-              </tbody>
-            </table>
+                    <td>{{ a.name }}</td>
+                    <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
+                  </tr>
+                  <tr class="fw-semibold table-group-divider">
+                    <th scope="row">Total</th>
+                    <td><SignedAmount :value="checkingCurrentBalanceTotal" :currency="checkingTotalCurrency" /></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="text-muted">No checking or cash accounts.</p>
+          </section>
+          <div class="col-lg-auto">
+            <AccountCalendarCard :accounts="accounts" />
           </div>
-          <p v-else class="text-muted">No checking or cash accounts.</p>
-        </section>
+        </div>
 
         <section class="mb-4">
           <h2 class="h4">Savings</h2>
