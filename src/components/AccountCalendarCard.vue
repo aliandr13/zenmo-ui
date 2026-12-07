@@ -198,6 +198,7 @@ function eventClass(urgency: string | null): string {
   --cal-day-selected-color: #fff;
   --cal-day-today-bg: var(--bs-secondary-bg);
   --cal-day-today-color: var(--bs-emphasis-color);
+  --cal-day-today-ring: var(--bs-emphasis-color);
   --cal-day-muted-color: var(--bs-secondary-color);
 
   min-width: 280px;
@@ -277,10 +278,13 @@ function eventClass(urgency: string | null): string {
 .cal-day--outside {
   opacity: 0.5;
 }
+/* Today: a solid ring (black in light mode, white in dark) drawn inset, so it stays visible on top of the red/yellow
+   and selected fills and doesn't change the cell size. */
 .cal-day--today {
   font-weight: 600;
   color: var(--cal-day-today-color);
   background-color: var(--cal-day-today-bg);
+  box-shadow: inset 0 0 0 2px var(--cal-day-today-ring);
 }
 .cal-dot {
   position: absolute;
