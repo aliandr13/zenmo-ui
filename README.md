@@ -74,10 +74,10 @@ docker run --rm -p 8080:80 zenmo-ui
 
 ### Full stack (`zenmo-back` Compose)
 
-The `docker-compose.yml` in the `zenmo-back` repository (run `docker compose` from `zenmo-back/`) runs the **zenmo-ui** image from GHCR. For same-origin `/api`, that image must be built with **`VITE_API_URL=relative`** (see the Actions variable above). Compose maps **`HTTP_PORT`** (default **80**) and **`HTTPS_PORT`** (default **443**) to Caddy and keeps the API **internal** (reachable only via `/api` on the UI ports). Override the build arg when building the image if you do not use the bundled proxy:
+The `docker-compose.yml` in the `zenmo-back` repository (run `docker compose` from `zenmo-back/`) runs the **zenmo-ui** image from GHCR. For same-origin `/api`, that image must be built with **`VITE_API_URL=relative`** (see the Actions variable above). Compose maps **`HTTP_PORT`** (default **80**) and **`HTTPS_PORT`** (default **443**) to Caddy and keeps the API **internal** (reachable only via `/api` on the UI ports). If you do not use the bundled proxy, build your own image with a different `VITE_API_URL` (Compose only pulls GHCR images; it does not build). To serve on another port:
 
 ```bash
-HTTP_PORT=8080 docker compose up --build
+HTTP_PORT=8080 docker compose up
 ```
 
 **HTTPS in production:** add a volume mount so the active config is the production file, and set your email, for example:
