@@ -338,8 +338,9 @@ async function submitAccount() {
     Number.isFinite(stmt)
       ? stmt
       : undefined
-  // ZEN-047: on edit, send a balance only if the user changed it. Omitted (null) makes the API keep the stored value,
-  // so a transaction posted while the form is open isn't overwritten by the balance the form loaded.
+  // ZEN-047: on edit, send a balance only if the user changed it. Otherwise it is undefined, so JSON.stringify leaves
+  // the field out; the API reads a missing field as null and keeps the stored value. A transaction posted while the
+  // form is open is then not overwritten by the balance the form loaded.
   const orig = originalBalances.value
   const sendCurrent = !orig || numberChanged(bal, orig.current)
   const sendStatement = !orig || numberChanged(form.value.statementBalance, orig.statement)
