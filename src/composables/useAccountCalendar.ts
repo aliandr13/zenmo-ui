@@ -3,6 +3,7 @@ import {
   dateUrgencyLevel,
   dayOfMonthIn,
   daysFromToday,
+  daysUntilPaymentDue,
   formatMoney,
   hasStatementBalanceOwed,
   type DateUrgency,
@@ -54,7 +55,7 @@ function moreUrgent(a: DateUrgency | null, b: DateUrgency | null): DateUrgency |
 /**
  * Payment due and closing days of credit accounts that fall on each day of the given month. Monthly days are
  * clamped to short months (31 → Feb 28). Urgency follows the account tables: a due date counts only with a
- * statement balance owed; past dates are never urgent.
+ * statement balance owed; past dates are never urgent. The statement amount is shown on the next due date only.
  */
 function eventsByDay(accounts: AccountResponse[], year: number, month: number): Map<number, CalendarEvent[]> {
   const byDay = new Map<number, CalendarEvent[]>()
@@ -68,13 +69,16 @@ function eventsByDay(accounts: AccountResponse[], year: number, month: number): 
     if (a.type !== 'CREDIT') continue
     if (a.paymentDueDay != null) {
       const day = dayOfMonthIn(year, month, a.paymentDueDay)
-      const owed = hasStatementBalanceOwed(a)
-      const amount = owed ? ` · ${formatMoney(a.statementBalance, a.currency)}` : ''
+      const days = daysFromToday(new Date(year, month, day))
+      // The statement balance is what is owed on the *next* due date only (the one the table shows); on past or
+      // later months' due dates it would read as that month's bill, so those show no amount and no urgency.
+      const nextDueOwed = days === daysUntilPaymentDue(a) && hasStatementBalanceOwed(a)
+      const amount = nextDueOwed ? ` · ${formatMoney(a.statementBalance, a.currency)}` : ''
       add(day, {
         accountId: a.id,
         accountName: a.name,
         kind: 'due',
-        urgency: owed ? dateUrgencyLevel(daysFromToday(new Date(year, month, day))) : null,
+        urgency: nextDueOwed ? dateUrgencyLevel(days) : null,
         label: `${a.name} — payment due${amount}`,
       })
     }
