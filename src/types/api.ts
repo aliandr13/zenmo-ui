@@ -37,6 +37,12 @@ export interface AccountRequest {
   currentBalance?: number
 }
 
+/**
+ * Body of `PATCH /api/accounts/{id}`: only the fields that change. A missing field keeps the stored value; present
+ * fields are validated like on create.
+ */
+export type AccountPatchRequest = Partial<AccountRequest>
+
 export interface AccountResponse {
   id: string
   name: string

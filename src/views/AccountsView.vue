@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listAccounts, getAccount, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
-import type { AccountResponse, AccountType } from '@/types/api'
+import type { AccountPatchRequest, AccountRequest, AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
   closingDaysLeft,
@@ -41,7 +41,9 @@ function newAccountForm() {
   }
 }
 
-function accountToForm(a: AccountResponse) {
+type AccountForm = ReturnType<typeof newAccountForm>
+
+function accountToForm(a: AccountResponse): AccountForm {
   const row = {
     name: a.name,
     type: a.type,
@@ -203,17 +205,41 @@ const showForm = ref(false)
 const editingAccountId = ref<string | null>(null)
 const selectedAccountId = ref<string | null>(null)
 const form = ref(newAccountForm())
-/** Balances the edit form opened with (null while adding); see {@link submitAccount}. */
-const originalBalances = ref<{ current?: number; statement?: number } | null>(null)
+/** The edit form as it opened (null while adding); {@link submitAccount} sends only the fields that differ from it. */
+const originalForm = ref<AccountForm | null>(null)
+
+/** Empty number input: null/undefined/NaN, or '' from a cleared `v-model.number` input. */
+function isEmptyNumber(n: number | undefined): boolean {
+  return n == null || (n as unknown) === '' || Number.isNaN(Number(n))
+}
+
+/** True if a number input differs from its original value; all empty values count as one value. */
+function numberChanged(value: number | undefined, original: number | undefined): boolean {
+  if (isEmptyNumber(value) || isEmptyNumber(original)) return isEmptyNumber(value) !== isEmptyNumber(original)
+  return Number(value) !== Number(original)
+}
 
 /**
- * True if a number input differs from its original value. Empty (null/undefined/NaN, or '' from a cleared
- * `v-model.number` input) counts as one value.
+ * ZEN-047: the PATCH body for an edit, with only the fields the user changed. A field left out keeps its stored value
+ * on the server, so e.g. a transaction posted while the form is open isn't overwritten by the balance the form loaded.
+ * Credit fields are only sent for a credit account; leaving CREDIT makes the server clear them.
  */
-function numberChanged(value: number | undefined, original: number | undefined): boolean {
-  const empty = (n: number | undefined) => n == null || (n as unknown) === '' || Number.isNaN(Number(n))
-  if (empty(value) || empty(original)) return empty(value) !== empty(original)
-  return Number(value) !== Number(original)
+function buildPatch(f: AccountForm, orig: AccountForm): AccountPatchRequest {
+  const patch: AccountPatchRequest = {}
+  if (f.name.trim() !== orig.name.trim()) patch.name = f.name
+  if (f.type !== orig.type) patch.type = f.type
+  if (f.currency !== orig.currency) patch.currency = f.currency
+  if (numberChanged(f.currentBalance, orig.currentBalance)) patch.currentBalance = f.currentBalance
+  if (f.type === 'CREDIT') {
+    if (numberChanged(f.creditLimit, orig.creditLimit)) patch.creditLimit = f.creditLimit
+    // ZEN-058: an emptied statement balance is sent as 0 (leaving it out would keep the old value).
+    if (numberChanged(f.statementBalance, orig.statementBalance)) {
+      patch.statementBalance = isEmptyNumber(f.statementBalance) ? 0 : f.statementBalance
+    }
+    if (numberChanged(f.paymentDueDay, orig.paymentDueDay)) patch.paymentDueDay = f.paymentDueDay
+    if (numberChanged(f.closingDay, orig.closingDay)) patch.closingDay = f.closingDay
+  }
+  return patch
 }
 const submitting = ref(false)
 const deleting = ref(false)
@@ -253,7 +279,7 @@ async function openAddForm() {
   selectedAccountId.value = null
   showDeleteModal.value = false
   form.value = newAccountForm()
-  originalBalances.value = null
+  originalForm.value = null
   formError.value = ''
   showForm.value = true
   await nextTick()
@@ -284,7 +310,7 @@ async function openEditForm(a: AccountResponse) {
   // Another account (or Add/close) was picked while loading: leave the newer form alone.
   if (editingAccountId.value !== a.id) return
   form.value = accountToForm(fresh)
-  originalBalances.value = { current: form.value.currentBalance, statement: form.value.statementBalance }
+  originalForm.value = accountToForm(fresh)
   formError.value = ''
   showForm.value = true
   await nextTick()
@@ -300,9 +326,25 @@ function closeAccountForm() {
   showForm.value = false
   editingAccountId.value = null
   selectedAccountId.value = null
-  originalBalances.value = null
+  originalForm.value = null
   showDeleteModal.value = false
   formError.value = ''
+}
+
+/** The POST body for a new account. */
+function createPayload(f: AccountForm): AccountRequest {
+  const credit = f.type === 'CREDIT'
+  return {
+    name: f.name,
+    type: f.type,
+    currency: f.currency,
+    creditLimit: credit ? f.creditLimit : undefined,
+    statementBalance: credit && !isEmptyNumber(f.statementBalance) ? f.statementBalance : undefined,
+    paymentDueDay: credit ? f.paymentDueDay : undefined,
+    closingDay: credit ? f.closingDay : undefined,
+    // Credit balances are stored negative (owed); on create the user enters the owed amount as a positive number.
+    currentBalance: credit ? -f.currentBalance : f.currentBalance,
+  }
 }
 
 async function submitAccount() {
@@ -330,43 +372,19 @@ async function submitAccount() {
   }
   submitting.value = true
   formError.value = ''
-  const stmt = form.value.type === 'CREDIT' ? form.value.statementBalance : undefined
-  const statementBalance =
-    form.value.type === 'CREDIT' &&
-    stmt != null &&
-    !Number.isNaN(stmt) &&
-    Number.isFinite(stmt)
-      ? stmt
-      : undefined
-  // ZEN-047: on edit, send a balance only if the user changed it. Otherwise it is undefined, so JSON.stringify leaves
-  // the field out; the API reads a missing field as null and keeps the stored value. A transaction posted while the
-  // form is open is then not overwritten by the balance the form loaded.
-  const orig = originalBalances.value
-  const sendCurrent = !orig || numberChanged(bal, orig.current)
-  const sendStatement = !orig || numberChanged(form.value.statementBalance, orig.statement)
-  const payload = {
-    name: form.value.name,
-    type: form.value.type,
-    currency: form.value.currency,
-    creditLimit: form.value.type === 'CREDIT' ? form.value.creditLimit : undefined,
-    statementBalance: sendStatement ? statementBalance : undefined,
-    paymentDueDay: form.value.type === 'CREDIT' ? form.value.paymentDueDay : undefined,
-    closingDay: form.value.type === 'CREDIT' ? form.value.closingDay : undefined,
-    // Credit balances are stored negative (owed). On create the user enters the owed amount as a positive number,
-    // so flip the sign; the edit form shows and sends the stored value as is.
-    currentBalance: sendCurrent ? (orig == null && form.value.type === 'CREDIT' ? -bal : bal) : undefined,
-  }
   try {
     const id = editingAccountId.value
-    if (id) {
-      await updateAccount(id, payload)
+    const orig = originalForm.value
+    if (id && orig) {
+      const patch = buildPatch(form.value, orig)
+      if (Object.keys(patch).length > 0) await updateAccount(id, patch)
     } else {
-      await createAccount(payload)
+      await createAccount(createPayload(form.value))
     }
     form.value = newAccountForm()
     editingAccountId.value = null
     selectedAccountId.value = null
-    originalBalances.value = null
+    originalForm.value = null
     showForm.value = false
     await load()
   } catch (e) {
