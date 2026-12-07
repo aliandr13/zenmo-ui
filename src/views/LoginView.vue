@@ -23,12 +23,7 @@ async function submit() {
     const redirect = (route.query.redirect as string) || '/'
     router.push(redirect)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Login failed'
-    if (msg === 'Load failed' || msg === 'Failed to fetch' || msg.includes('NetworkError')) {
-      error.value = 'Cannot reach the API. Check that the Zenmo backend is running (e.g. mvn spring-boot:run) and reachable at the API URL. If the app runs on another port, set VITE_API_URL in .env.'
-    } else {
-      error.value = msg
-    }
+    error.value = e instanceof Error ? e.message : 'Login failed'
   } finally {
     loading.value = false
   }
