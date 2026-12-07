@@ -137,6 +137,8 @@ const checkingAndCashAccounts = computed(() =>
   accounts.value.filter((a) => a.type === 'CHECKING' || a.type === 'CASH'),
 )
 const savingsAccounts = computed(() => accounts.value.filter((a) => a.type === 'SAVINGS'))
+/** Accounts for the calendar: archived cards are left out, so a closed card's due date doesn't look current. */
+const activeAccounts = computed(() => accounts.value.filter((a) => !a.archived))
 
 /** Default: nearest payment due / closing date first, so accounts that need action are on top. */
 const creditSort = ref<{ key: CreditSortKey; dir: SortDir }>({ key: 'nextDate', dir: 'asc' })
@@ -615,7 +617,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
             <p v-else class="text-muted">No checking or cash accounts.</p>
           </section>
           <div class="cash-calendar">
-            <AccountCalendarCard :accounts="accounts" />
+            <AccountCalendarCard :accounts="activeAccounts" />
           </div>
           <section class="cash-savings">
             <h2 class="h4">Savings</h2>
