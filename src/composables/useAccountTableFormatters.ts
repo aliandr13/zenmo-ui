@@ -294,3 +294,24 @@ export function sortAccountsForPicker<T extends Pick<AccountResponse, 'name' | '
       a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
   )
 }
+
+/** Sum of the account's PENDING transactions (ZEN-062); 0 when the API sent none. */
+export function pendingAmount(a: Pick<AccountResponse, 'pendingTotal'>): number {
+  return Number(a.pendingTotal) || 0
+}
+
+/**
+ * Tooltip for a Pending cell (ZEN-062): the balance with pending transactions included, e.g. "With pending: $1,285
+ * (owed)". Shown without a minus sign like the balances; "(owed)" marks a negative result. Undefined when the pending
+ * amount displays as zero, since it would only repeat the current balance.
+ */
+export function withPendingHint(
+  currentBalance: number | undefined,
+  pending: number | undefined,
+  currency: string,
+): string | undefined {
+  if (displayedSign(pending, currency) === 0) return undefined
+  const total = (Number(currentBalance) || 0) + (Number(pending) || 0)
+  const owed = displayedSign(total, currency) < 0 ? ' (owed)' : ''
+  return `With pending: ${formatBalanceAbs(total, currency)}${owed}`
+}

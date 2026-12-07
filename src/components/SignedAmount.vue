@@ -12,16 +12,19 @@ const props = withDefaults(
     currency: string
     /** What a negative amount means here, e.g. "negative (owed)" for balances, "expense" for transactions. */
     negativeLabel?: string
+    /** Tooltip shown instead of the negative-label one (the screen-reader hint stays). */
+    hint?: string
   }>(),
   { negativeLabel: 'negative (owed)' },
 )
 
 const isNegative = computed(() => displayedSign(props.value, props.currency) < 0)
 const negativeTitle = computed(() => props.negativeLabel.charAt(0).toUpperCase() + props.negativeLabel.slice(1))
+const title = computed(() => props.hint ?? (isNegative.value ? negativeTitle.value : undefined))
 </script>
 
 <template>
-  <span :class="balanceClass(value, currency)" :title="isNegative ? negativeTitle : undefined"
+  <span :class="balanceClass(value, currency)" :title="title"
     >{{ formatBalanceAbs(value, currency) }}<span v-if="isNegative" class="visually-hidden">
       ({{ negativeLabel }})</span
     ></span
