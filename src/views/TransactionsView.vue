@@ -535,10 +535,10 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <th scope="col">Transaction date</th>
                 <th scope="col">Posted date</th>
                 <th scope="col">Account</th>
-                <th scope="col">Description</th>
-                <th scope="col">Merchant</th>
                 <th scope="col" class="text-end">Amount</th>
                 <th scope="col">Status</th>
+                <th scope="col">Merchant</th>
+                <th scope="col">Description</th>
               </tr>
             </thead>
             <tbody>
@@ -553,13 +553,6 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <td>{{ t.transactionDate }}</td>
                 <td>{{ t.postDate || '—' }}</td>
                 <td>{{ accountLabel(t.accountId) }}</td>
-                <td v-if="t.transferId">
-                  <span class="text-body-secondary" title="Transfer between your accounts">
-                    <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}</span
-                  ><template v-if="t.description"> · {{ t.description }}</template>
-                </td>
-                <td v-else>{{ t.description || '—' }}</td>
-                <td>{{ t.merchant || '—' }}</td>
                 <td class="text-end">
                   <!-- A merged transfer doesn't change the total: show the amount without sign or color. -->
                   <span v-if="merged" title="Transfer between your accounts">
@@ -580,6 +573,13 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                     {{ t.status }}
                   </span>
                 </td>
+                <td>{{ t.merchant || '—' }}</td>
+                <td v-if="t.transferId">
+                  <span class="text-body-secondary" title="Transfer between your accounts">
+                    <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}</span
+                  ><template v-if="t.description"> · {{ t.description }}</template>
+                </td>
+                <td v-else>{{ t.description || '—' }}</td>
               </tr>
             </tbody>
           </table>
