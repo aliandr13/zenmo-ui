@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { listAccounts, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
+import { listAccounts, getAccount, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
 import type { AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
@@ -260,10 +260,30 @@ async function openAddForm() {
   document.getElementById('account-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+/**
+ * Reloads the account before filling the form: the list may be out of date, and the opening balances decide what
+ * {@link submitAccount} sends (re-typing a stale value would otherwise send nothing). Falls back to the list row if
+ * the reload fails; Save then reports the real error (e.g. 404).
+ */
+async function loadFreshAccount(a: AccountResponse): Promise<AccountResponse> {
+  try {
+    const fresh = await getAccount(a.id)
+    const i = accounts.value.findIndex((x) => x.id === fresh.id)
+    if (i >= 0) accounts.value[i] = fresh
+    return fresh
+  } catch (e) {
+    console.error('Failed to reload account before editing; using the list values', e)
+    return a
+  }
+}
+
 async function openEditForm(a: AccountResponse) {
   editingAccountId.value = a.id
   selectedAccountId.value = a.id
-  form.value = accountToForm(a)
+  const fresh = await loadFreshAccount(a)
+  // Another account (or Add/close) was picked while loading: leave the newer form alone.
+  if (editingAccountId.value !== a.id) return
+  form.value = accountToForm(fresh)
   originalBalances.value = { current: form.value.currentBalance, statement: form.value.statementBalance }
   formError.value = ''
   showForm.value = true
