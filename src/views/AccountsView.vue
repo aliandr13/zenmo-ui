@@ -562,8 +562,8 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
           <p v-else class="text-muted">No credit accounts.</p>
         </section>
 
-        <div class="row g-3 mb-4">
-          <section class="col-lg">
+        <div class="cash-savings-layout mb-4">
+          <section class="cash-checking">
             <h2 class="h4">Checking &amp; cash</h2>
             <div v-if="checkingAndCashAccounts.length" class="table-responsive account-compact-table-wrap">
               <table class="table table-striped table-sm table-hover align-middle text-center">
@@ -614,62 +614,61 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
             </div>
             <p v-else class="text-muted">No checking or cash accounts.</p>
           </section>
-          <div class="col-lg-auto">
+          <div class="cash-calendar">
             <AccountCalendarCard :accounts="accounts" />
           </div>
+          <section class="cash-savings">
+            <h2 class="h4">Savings</h2>
+            <div v-if="savingsAccounts.length" class="table-responsive account-compact-table-wrap">
+              <table class="table table-striped table-sm table-hover align-middle text-center">
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                      :aria-sort="ariaSortFor(savingsSort.key, 'name', savingsSort.dir)"
+                    >
+                      <button type="button" class="sortable-th" @click="toggleSavingsSort('name')">
+                        Name
+                        <span v-if="savingsSort.key === 'name'" class="sort-indicator" aria-hidden="true">
+                          {{ savingsSort.dir === 'asc' ? '▲' : '▼' }}
+                        </span>
+                      </button>
+                    </th>
+                    <th
+                      scope="col"
+                      :aria-sort="ariaSortFor(savingsSort.key, 'currentBalance', savingsSort.dir)"
+                    >
+                      <button type="button" class="sortable-th" @click="toggleSavingsSort('currentBalance')">
+                        Current
+                        <span v-if="savingsSort.key === 'currentBalance'" class="sort-indicator" aria-hidden="true">
+                          {{ savingsSort.dir === 'asc' ? '▲' : '▼' }}
+                        </span>
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="a in sortedSavingsAccounts"
+                    :key="a.id"
+                    class="account-table-row"
+                    :class="{ 'table-active': selectedAccountId === a.id }"
+                    title="Show transactions"
+                    @click="showTransactions(a)"
+                  >
+                    <td>{{ a.name }}</td>
+                    <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
+                  </tr>
+                  <tr class="fw-semibold table-group-divider">
+                    <th scope="row">Total</th>
+                    <td><SignedAmount :value="savingsCurrentBalanceTotal" :currency="savingsTotalCurrency" /></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="text-muted">No savings accounts.</p>
+          </section>
         </div>
-
-        <section class="mb-4">
-          <h2 class="h4">Savings</h2>
-          <div v-if="savingsAccounts.length" class="table-responsive account-compact-table-wrap">
-            <table class="table table-striped table-sm table-hover align-middle text-center">
-              <thead>
-                <tr>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(savingsSort.key, 'name', savingsSort.dir)"
-                  >
-                    <button type="button" class="sortable-th" @click="toggleSavingsSort('name')">
-                      Name
-                      <span v-if="savingsSort.key === 'name'" class="sort-indicator" aria-hidden="true">
-                        {{ savingsSort.dir === 'asc' ? '▲' : '▼' }}
-                      </span>
-                    </button>
-                  </th>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(savingsSort.key, 'currentBalance', savingsSort.dir)"
-                  >
-                    <button type="button" class="sortable-th" @click="toggleSavingsSort('currentBalance')">
-                      Current
-                      <span v-if="savingsSort.key === 'currentBalance'" class="sort-indicator" aria-hidden="true">
-                        {{ savingsSort.dir === 'asc' ? '▲' : '▼' }}
-                      </span>
-                    </button>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="a in sortedSavingsAccounts"
-                  :key="a.id"
-                  class="account-table-row"
-                  :class="{ 'table-active': selectedAccountId === a.id }"
-                  title="Show transactions"
-                  @click="showTransactions(a)"
-                >
-                  <td>{{ a.name }}</td>
-                  <td><SignedAmount :value="a.currentBalance" :currency="a.currency" /></td>
-                </tr>
-                <tr class="fw-semibold table-group-divider">
-                  <th scope="row">Total</th>
-                  <td><SignedAmount :value="savingsCurrentBalanceTotal" :currency="savingsTotalCurrency" /></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-else class="text-muted">No savings accounts.</p>
-        </section>
       </template>
 
       <section
@@ -874,5 +873,33 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
 }
 .account-compact-table-wrap {
   max-width: min(28rem, 100%);
+}
+/* Checking & cash, calendar, savings: stacked on narrow screens; on wide ones the calendar sits right of both tables
+   (spanning their rows), so it never pushes Savings down and stays next to the 28rem-wide tables. */
+.cash-savings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 1.5rem;
+}
+.cash-calendar {
+  justify-self: start;
+  max-width: 100%;
+}
+@media (min-width: 992px) {
+  .cash-savings-layout {
+    grid-template-columns: minmax(0, 28rem) auto;
+    grid-template-rows: auto 1fr;
+    column-gap: 2rem;
+    align-items: start;
+  }
+  .cash-checking {
+    grid-area: 1 / 1;
+  }
+  .cash-savings {
+    grid-area: 2 / 1;
+  }
+  .cash-calendar {
+    grid-area: 1 / 2 / 3 / 3;
+  }
 }
 </style>
