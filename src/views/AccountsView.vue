@@ -203,6 +203,18 @@ const showForm = ref(false)
 const editingAccountId = ref<string | null>(null)
 const selectedAccountId = ref<string | null>(null)
 const form = ref(newAccountForm())
+/** Balances the edit form opened with (null while adding); see {@link submitAccount}. */
+const originalBalances = ref<{ current?: number; statement?: number } | null>(null)
+
+/**
+ * True if a number input differs from its original value. Empty (null/undefined/NaN, or '' from a cleared
+ * `v-model.number` input) counts as one value.
+ */
+function numberChanged(value: number | undefined, original: number | undefined): boolean {
+  const empty = (n: number | undefined) => n == null || (n as unknown) === '' || Number.isNaN(Number(n))
+  if (empty(value) || empty(original)) return empty(value) !== empty(original)
+  return Number(value) !== Number(original)
+}
 const submitting = ref(false)
 const deleting = ref(false)
 const showDeleteModal = ref(false)
@@ -241,6 +253,7 @@ async function openAddForm() {
   selectedAccountId.value = null
   showDeleteModal.value = false
   form.value = newAccountForm()
+  originalBalances.value = null
   formError.value = ''
   showForm.value = true
   await nextTick()
@@ -251,6 +264,7 @@ async function openEditForm(a: AccountResponse) {
   editingAccountId.value = a.id
   selectedAccountId.value = a.id
   form.value = accountToForm(a)
+  originalBalances.value = { current: form.value.currentBalance, statement: form.value.statementBalance }
   formError.value = ''
   showForm.value = true
   await nextTick()
@@ -266,6 +280,7 @@ function closeAccountForm() {
   showForm.value = false
   editingAccountId.value = null
   selectedAccountId.value = null
+  originalBalances.value = null
   showDeleteModal.value = false
   formError.value = ''
 }
@@ -303,17 +318,22 @@ async function submitAccount() {
     Number.isFinite(stmt)
       ? stmt
       : undefined
+  // ZEN-047: on edit, send a balance only if the user changed it. Omitted (null) makes the API keep the stored value,
+  // so a transaction posted while the form is open isn't overwritten by the balance the form loaded.
+  const orig = originalBalances.value
+  const sendCurrent = !orig || numberChanged(bal, orig.current)
+  const sendStatement = !orig || numberChanged(form.value.statementBalance, orig.statement)
   const payload = {
     name: form.value.name,
     type: form.value.type,
     currency: form.value.currency,
     creditLimit: form.value.type === 'CREDIT' ? form.value.creditLimit : undefined,
-    statementBalance,
+    statementBalance: sendStatement ? statementBalance : undefined,
     paymentDueDay: form.value.type === 'CREDIT' ? form.value.paymentDueDay : undefined,
     closingDay: form.value.type === 'CREDIT' ? form.value.closingDay : undefined,
     // Credit balances are stored negative (owed). On create the user enters the owed amount as a positive number,
     // so flip the sign; the edit form shows and sends the stored value as is.
-    currentBalance: !editingAccountId.value && form.value.type === 'CREDIT' ? -bal : bal,
+    currentBalance: sendCurrent ? (orig == null && form.value.type === 'CREDIT' ? -bal : bal) : undefined,
   }
   try {
     const id = editingAccountId.value
@@ -325,6 +345,7 @@ async function submitAccount() {
     form.value = newAccountForm()
     editingAccountId.value = null
     selectedAccountId.value = null
+    originalBalances.value = null
     showForm.value = false
     await load()
   } catch (e) {
