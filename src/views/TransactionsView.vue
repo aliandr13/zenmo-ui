@@ -17,6 +17,7 @@ import SignedAmount from '@/components/SignedAmount.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
 import {
   accountOptionLabel,
+  typeLabel,
   formatBalanceAbs,
   sortAccountsForPicker,
 } from '@/composables/useAccountTableFormatters'
@@ -106,10 +107,20 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
 const accounts = ref<AccountResponse[]>([])
 /** Accounts for the dropdowns: Credit, Checking, Cash, Savings, then by name (ZEN-040). */
 const pickerAccounts = computed(() => sortAccountsForPicker(accounts.value))
-const accountLabelById = computed(() => new Map(accounts.value.map((a) => [a.id, accountOptionLabel(a)])))
-/** Account column label, e.g. "AmEx - Credit"; "Unknown account" if it isn't in the loaded list. */
+const accountById = computed(() => new Map(accounts.value.map((a) => [a.id, a])))
+/** Account label with its type, e.g. "AmEx - Credit"; "Unknown account" if it isn't in the loaded list. */
 function accountLabel(accountId: string): string {
-  return accountLabelById.value.get(accountId) ?? 'Unknown account'
+  const a = accountById.value.get(accountId)
+  return a ? accountOptionLabel(a) : 'Unknown account'
+}
+/** Account column: the name only (the type has its own column); "Unknown account" if it isn't in the loaded list. */
+function accountName(accountId: string): string {
+  return accountById.value.get(accountId)?.name ?? 'Unknown account'
+}
+/** Account type column, e.g. "Credit"; '—' if the account isn't in the loaded list. */
+function accountType(accountId: string): string {
+  const a = accountById.value.get(accountId)
+  return a ? typeLabel(a.type) : '—'
 }
 const categories = ref<CategoryResponse[]>([])
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
@@ -216,6 +227,15 @@ const displayRows = computed<{ txn: TxnResponse; merged: boolean }[]>(() => {
     .filter((t) => !t.transferId || sidesOnPage.get(t.transferId) === 1 || t.amount < 0)
     .map((txn) => ({ txn, merged: !!txn.transferId && sidesOnPage.get(txn.transferId) === 2 }))
 })
+
+/**
+ * Hover text of the Transaction date cell (the table has no Posted date column). Rows posted before ZEN-025 have no
+ * post date; they fall back to the row's "Click to edit".
+ */
+function postDateHint(t: TxnResponse): string | undefined {
+  if (t.postDate) return `Posted ${t.postDate}`
+  return t.status === 'PENDING' ? 'Not posted yet' : undefined
+}
 
 /** Description prefix of a transfer side, e.g. "To AmEx - Credit" / "From Checking - Checking". */
 function transferLabel(t: TxnResponse): string {
@@ -533,12 +553,12 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <thead>
               <tr>
                 <th scope="col">Transaction date</th>
-                <th scope="col">Posted date</th>
                 <th scope="col">Account</th>
-                <th scope="col">Description</th>
-                <th scope="col">Merchant</th>
+                <th scope="col">Type</th>
                 <th scope="col" class="text-end">Amount</th>
                 <th scope="col">Status</th>
+                <th scope="col">Merchant</th>
+                <th scope="col">Description</th>
               </tr>
             </thead>
             <tbody>
@@ -550,16 +570,9 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 title="Click to edit"
                 @click="openEditForm(t)"
               >
-                <td>{{ t.transactionDate }}</td>
-                <td>{{ t.postDate || '—' }}</td>
-                <td>{{ accountLabel(t.accountId) }}</td>
-                <td v-if="t.transferId">
-                  <span class="text-body-secondary" title="Transfer between your accounts">
-                    <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}</span
-                  ><template v-if="t.description"> · {{ t.description }}</template>
-                </td>
-                <td v-else>{{ t.description || '—' }}</td>
-                <td>{{ t.merchant || '—' }}</td>
+                <td :title="postDateHint(t)">{{ t.transactionDate }}</td>
+                <td>{{ accountName(t.accountId) }}</td>
+                <td>{{ accountType(t.accountId) }}</td>
                 <td class="text-end">
                   <!-- A merged transfer doesn't change the total: show the amount without sign or color. -->
                   <span v-if="merged" title="Transfer between your accounts">
@@ -580,6 +593,13 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                     {{ t.status }}
                   </span>
                 </td>
+                <td>{{ t.merchant || '—' }}</td>
+                <td v-if="t.transferId">
+                  <span class="text-body-secondary" title="Transfer between your accounts">
+                    <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}</span
+                  ><template v-if="t.description"> · {{ t.description }}</template>
+                </td>
+                <td v-else>{{ t.description || '—' }}</td>
               </tr>
             </tbody>
           </table>
