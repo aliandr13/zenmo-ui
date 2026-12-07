@@ -75,13 +75,10 @@ const selectedDay = computed(() => {
   return null
 })
 
-const selectedDayTitle = computed(() =>
-  selectedDay.value
-    ? new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(
-        selectedDay.value.date,
-      )
-    : '',
-)
+/** Full date, e.g. "Friday, December 25": the details heading and the start of each day button's aria-label. */
+const fullDateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+
+const selectedDayTitle = computed(() => (selectedDay.value ? fullDateFormat.format(selectedDay.value.date) : ''))
 
 function shiftMonth(delta: number) {
   const d = new Date(year.value, month.value + delta, 1)
@@ -105,6 +102,12 @@ function toggleDay(d: CalendarDay) {
 
 function dayTooltip(d: CalendarDay): string | undefined {
   return d.events.length ? d.events.map((e) => e.label).join('\n') : undefined
+}
+
+/** Screen-reader name of a day button: the full date, then its events ("Friday, December 25: Costco — closing"). */
+function dayAriaLabel(d: CalendarDay): string {
+  const date = fullDateFormat.format(d.date)
+  return d.events.length ? `${date}: ${d.events.map((e) => e.label).join('; ')}` : date
 }
 
 function dayClasses(d: CalendarDay) {
@@ -140,8 +143,9 @@ function eventClass(urgency: string | null): string {
       </button>
     </div>
 
-    <div class="cal-grid" role="grid" aria-labelledby="account-calendar-title">
-      <div v-for="w in weekdays" :key="w" class="cal-weekday" role="columnheader">{{ w }}</div>
+    <!-- Plain buttons, no grid roles: each button's aria-label carries the full date (weekday included). -->
+    <div class="cal-grid">
+      <div v-for="w in weekdays" :key="w" class="cal-weekday" aria-hidden="true">{{ w }}</div>
       <template v-for="(week, wi) in weeks" :key="wi">
         <button
           v-for="d in week"
@@ -149,9 +153,8 @@ function eventClass(urgency: string | null): string {
           type="button"
           class="cal-day"
           :class="dayClasses(d)"
-          role="gridcell"
           :title="dayTooltip(d)"
-          :aria-label="dayTooltip(d) ? `${d.day}: ${dayTooltip(d)}` : undefined"
+          :aria-label="dayAriaLabel(d)"
           :aria-current="d.isToday ? 'date' : undefined"
           :disabled="!d.events.length"
           @click="toggleDay(d)"
