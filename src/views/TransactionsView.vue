@@ -9,6 +9,7 @@ import {
 } from '@/api/transactions'
 import { createTransfer, updateTransfer, deleteTransfer } from '@/api/transfers'
 import { listAccounts } from '@/api/accounts'
+import { NetworkError } from '@/api/client'
 import { listCategories } from '@/api/categories'
 import type { TransferRequest, TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
@@ -233,9 +234,11 @@ async function loadAccountsAndCategories() {
     }
   } catch (e) {
     // Own ref, not `error`: loadTxns() clears `error` on every filter/page change.
+    // A NetworkError's message is a full sentence for the user; the reload hint below already covers it.
+    const detail = e instanceof Error && e.message && !(e instanceof NetworkError) ? ` (${e.message})` : ''
     lookupError.value =
       'Could not load accounts and categories' +
-      (e instanceof Error && e.message ? ` (${e.message})` : '') +
+      detail +
       '. Account names and the account and category lists are unavailable; reload the page to try again.'
   }
 }

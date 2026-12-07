@@ -28,6 +28,37 @@ export class AuthExpiredError extends Error {
   }
 }
 
+/**
+ * The API can't be reached: the request failed at the network level, or the reverse proxy answered
+ * 502/503/504 because the API behind it is down. The message is shown to the user as is; the
+ * technical detail goes to the console.
+ */
+export class NetworkError extends Error {
+  constructor(message = "Can't connect to Zenmo right now. Check your connection and try again.") {
+    super(message)
+    this.name = 'NetworkError'
+  }
+}
+
+/** `fetch` rejects with a TypeError whose message depends on the browser (Chrome, Safari, Firefox). */
+function isFetchNetworkFailure(e: unknown): boolean {
+  if (!(e instanceof Error)) return false
+  const msg = e.message
+  return msg === 'Failed to fetch' || msg === 'Load failed' || msg.includes('NetworkError')
+}
+
+/** Statuses a reverse proxy (Caddy) returns when the API behind it is down or unreachable. */
+function isGatewayStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504
+}
+
+function logUnreachable(path: string, detail: unknown) {
+  console.error(
+    `Cannot reach API at ${baseUrlLabel} (${path}). Is the backend running? CORS must allow this origin.`,
+    detail,
+  )
+}
+
 export function setAccessToken(access: string) {
   accessToken = access
 }
@@ -51,6 +82,10 @@ async function doRefresh(): Promise<string> {
   const res = await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', credentials: 'include' })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
+    if (isGatewayStatus(res.status) && !err.message) {
+      logUnreachable('/api/auth/refresh', `HTTP ${res.status}`)
+      throw new NetworkError()
+    }
     if (res.status === 400 || res.status === 401) throw new AuthExpiredError(err.message)
     throw new Error(err.message || `Refresh failed (HTTP ${res.status})`)
   }
@@ -112,9 +147,9 @@ export async function apiJson<T>(path: string, init: RequestInitWithAuth = {}): 
   try {
     res = await apiFetch(path, init)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Request failed'
-    if (msg === 'Load failed' || msg === 'Failed to fetch' || msg.includes('NetworkError')) {
-      throw new Error(`Cannot reach API at ${baseUrlLabel}. Is the backend running? CORS must allow this origin.`)
+    if (isFetchNetworkFailure(e)) {
+      logUnreachable(path, e)
+      throw new NetworkError()
     }
     throw e
   }
@@ -131,6 +166,11 @@ export async function apiJson<T>(path: string, init: RequestInitWithAuth = {}): 
       err.detail ||
       err.title ||
       (typeof err.error === 'string' ? err.error : undefined)
+    // The proxy's own 502/503/504 (empty or non-JSON body): the API is down. Keep an API's own 503 message.
+    if (isGatewayStatus(res.status) && !apiMsg) {
+      logUnreachable(path, `HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`)
+      throw new NetworkError()
+    }
     throw new Error(apiMsg || text || `HTTP ${res.status}`)
   }
   return text ? JSON.parse(text) : (null as T)
