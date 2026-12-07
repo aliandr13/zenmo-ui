@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { AccountResponse } from '@/types/api'
 import { buildCalendarMonth, monthTitle, weekdayLabels, type CalendarDay } from '@/composables/useAccountCalendar'
 
@@ -11,15 +11,56 @@ import { buildCalendarMonth, monthTitle, weekdayLabels, type CalendarDay } from 
  */
 const props = defineProps<{ accounts: AccountResponse[] }>()
 
-const today = new Date()
-const year = ref(today.getFullYear())
-const month = ref(today.getMonth())
+function startOfToday(): Date {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
+}
+
+/**
+ * Today's date, kept current while the page stays open: updated at local midnight and when the tab becomes visible
+ * again (timers may not fire on time while the computer sleeps). Replaced only when the date changes, so the grid is
+ * not rebuilt for nothing.
+ */
+const today = ref(startOfToday())
+let midnightTimer: ReturnType<typeof setTimeout> | undefined
+
+function refreshToday() {
+  const fresh = startOfToday()
+  if (fresh.getTime() !== today.value.getTime()) today.value = fresh
+  clearTimeout(midnightTimer)
+  const nextMidnight = new Date(fresh.getFullYear(), fresh.getMonth(), fresh.getDate() + 1)
+  midnightTimer = setTimeout(refreshToday, nextMidnight.getTime() - Date.now() + 1000)
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') refreshToday()
+}
+
+onMounted(() => {
+  refreshToday()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(midnightTimer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
+
+const year = ref(today.value.getFullYear())
+const month = ref(today.value.getMonth())
 const selectedKey = ref<string | null>(null)
 
 const weekdays = weekdayLabels()
 const title = computed(() => monthTitle(year.value, month.value))
-const weeks = computed(() => buildCalendarMonth(props.accounts, year.value, month.value))
-const isCurrentMonth = computed(() => year.value === today.getFullYear() && month.value === today.getMonth())
+const weeks = computed(() => {
+  // buildCalendarMonth reads the clock itself (today highlight, past days, red/yellow); reading `today` here makes
+  // the grid rebuild when the date changes, not only when the accounts or the shown month do.
+  void today.value
+  return buildCalendarMonth(props.accounts, year.value, month.value)
+})
+const isCurrentMonth = computed(
+  () => year.value === today.value.getFullYear() && month.value === today.value.getMonth(),
+)
 
 function dayKey(d: CalendarDay): string {
   return `${d.date.getFullYear()}-${d.date.getMonth()}-${d.day}`
@@ -49,8 +90,9 @@ function shiftMonth(delta: number) {
 }
 
 function goToToday() {
-  year.value = today.getFullYear()
-  month.value = today.getMonth()
+  refreshToday()
+  year.value = today.value.getFullYear()
+  month.value = today.value.getMonth()
   selectedKey.value = null
 }
 
