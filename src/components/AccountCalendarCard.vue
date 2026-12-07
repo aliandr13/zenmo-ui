@@ -6,7 +6,8 @@ import { buildCalendarMonth, monthTitle, weekdayLabels, type CalendarDay } from 
 /**
  * Month calendar of credit-card payment due and closing days (ZEN-018). Dates are red/yellow exactly as in the
  * account tables; other dates get a neutral dot, past ones are muted. Hover a day for its accounts; click or tap
- * it to list them under the grid (title tooltips don't show on touch screens).
+ * it to list them under the grid (title tooltips don't show on touch screens). Styled after the Bootstrap 6 inline
+ * datepicker; the project is on Bootstrap 5.3, so this is our own markup, not that component.
  */
 const props = defineProps<{ accounts: AccountResponse[] }>()
 
@@ -81,96 +82,137 @@ function eventClass(urgency: string | null): string {
 </script>
 
 <template>
-  <section class="card border account-calendar" aria-labelledby="account-calendar-title">
-    <div class="card-body p-2">
-      <div class="d-flex align-items-center justify-content-between gap-1 mb-2">
-        <button
-          type="button"
-          class="btn btn-sm btn-link text-body px-2"
-          aria-label="Previous month"
-          @click="shiftMonth(-1)"
-        >
-          ‹
-        </button>
-        <h3 id="account-calendar-title" class="h6 mb-0 text-center flex-grow-1" aria-live="polite">{{ title }}</h3>
-        <button
-          v-if="!isCurrentMonth"
-          type="button"
-          class="btn btn-sm btn-outline-secondary py-0"
-          @click="goToToday"
-        >
-          Today
-        </button>
-        <button type="button" class="btn btn-sm btn-link text-body px-2" aria-label="Next month" @click="shiftMonth(1)">
-          ›
-        </button>
-      </div>
+  <section class="account-calendar" aria-labelledby="account-calendar-title">
+    <div class="cal-header">
+      <button type="button" class="cal-nav" aria-label="Previous month" @click="shiftMonth(-1)">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M10 3 5 8l5 5" />
+        </svg>
+      </button>
+      <h3 id="account-calendar-title" class="cal-title" aria-live="polite">{{ title }}</h3>
+      <button type="button" class="cal-nav" aria-label="Next month" @click="shiftMonth(1)">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="m6 3 5 5-5 5" />
+        </svg>
+      </button>
+    </div>
 
-      <div class="cal-grid" role="grid" :aria-labelledby="'account-calendar-title'">
-        <div v-for="w in weekdays" :key="w" class="cal-weekday" role="columnheader">{{ w }}</div>
-        <template v-for="(week, wi) in weeks" :key="wi">
-          <button
-            v-for="d in week"
-            :key="dayKey(d)"
-            type="button"
-            class="cal-day"
-            :class="dayClasses(d)"
-            role="gridcell"
-            :title="dayTooltip(d)"
-            :aria-label="dayTooltip(d) ? `${d.day}: ${dayTooltip(d)}` : undefined"
-            :aria-current="d.isToday ? 'date' : undefined"
-            :disabled="!d.events.length"
-            @click="toggleDay(d)"
-          >
-            <span class="cal-day-num">{{ d.day }}</span>
-            <span v-if="d.events.length" class="cal-dot" aria-hidden="true"></span>
-          </button>
-        </template>
-      </div>
+    <div class="cal-grid" role="grid" aria-labelledby="account-calendar-title">
+      <div v-for="w in weekdays" :key="w" class="cal-weekday" role="columnheader">{{ w }}</div>
+      <template v-for="(week, wi) in weeks" :key="wi">
+        <button
+          v-for="d in week"
+          :key="dayKey(d)"
+          type="button"
+          class="cal-day"
+          :class="dayClasses(d)"
+          role="gridcell"
+          :title="dayTooltip(d)"
+          :aria-label="dayTooltip(d) ? `${d.day}: ${dayTooltip(d)}` : undefined"
+          :aria-current="d.isToday ? 'date' : undefined"
+          :disabled="!d.events.length"
+          @click="toggleDay(d)"
+        >
+          {{ d.day }}
+          <span v-if="d.events.length" class="cal-dot" aria-hidden="true"></span>
+        </button>
+      </template>
+    </div>
 
-      <div v-if="selectedDay" class="small mt-2 border-top pt-2">
-        <div class="fw-semibold mb-1">{{ selectedDayTitle }}</div>
-        <ul class="list-unstyled mb-0">
-          <li v-for="e in selectedDay.events" :key="`${e.accountId}-${e.kind}`" :class="eventClass(e.urgency)">
-            {{ e.label }}
-          </li>
-        </ul>
-      </div>
+    <div v-if="selectedDay" class="cal-details">
+      <div class="fw-semibold mb-1">{{ selectedDayTitle }}</div>
+      <ul class="list-unstyled mb-0">
+        <li v-for="e in selectedDay.events" :key="`${e.accountId}-${e.kind}`" :class="eventClass(e.urgency)">
+          {{ e.label }}
+        </li>
+      </ul>
+    </div>
+
+    <div class="cal-actions">
+      <button type="button" class="btn btn-sm btn-link text-decoration-none" :disabled="isCurrentMonth" @click="goToToday">
+        Today
+      </button>
     </div>
   </section>
 </template>
 
 <style scoped>
+/* Look of the Bootstrap 6 datepicker (inline), with its --datepicker-* tokens mapped to Bootstrap 5.3 variables. */
 .account-calendar {
-  min-width: 16rem;
+  --cal-padding: 1rem;
+  --cal-bg: var(--bs-body-bg);
+  --cal-color: var(--bs-body-color);
+  --cal-border-color: var(--bs-border-color-translucent);
+  --cal-border-radius: var(--bs-border-radius-xl);
+  --cal-box-shadow: var(--bs-box-shadow);
+  --cal-font-size: 0.875rem;
+  --cal-weekday-color: var(--bs-secondary-color);
+  --cal-day-hover-bg: var(--bs-tertiary-bg);
+  --cal-day-selected-bg: var(--bs-primary);
+  --cal-day-selected-color: #fff;
+  --cal-day-today-bg: var(--bs-secondary-bg);
+  --cal-day-today-color: var(--bs-emphasis-color);
+  --cal-day-muted-color: var(--bs-secondary-color);
+
+  min-width: 280px;
+  padding: var(--cal-padding);
+  font-size: var(--cal-font-size);
+  color: var(--cal-color);
+  background-color: var(--cal-bg);
+  border: var(--bs-border-width) solid var(--cal-border-color);
+  border-radius: var(--cal-border-radius);
+  box-shadow: var(--cal-box-shadow);
+}
+.cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.cal-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+.cal-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--bs-secondary-color);
+  background: none;
+  border: 0;
+  border-radius: var(--bs-border-radius);
+}
+.cal-nav:hover {
+  color: var(--bs-emphasis-color);
+  background-color: var(--cal-day-hover-bg);
 }
 .cal-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(2rem, 1fr));
-  gap: 2px;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.125rem;
   text-align: center;
 }
 .cal-weekday {
-  font-size: 0.7rem;
-  color: var(--bs-secondary-color);
-  padding-bottom: 0.15rem;
+  padding-bottom: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--cal-weekday-color);
 }
 .cal-day {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 1;
-  min-height: 2rem;
+  height: 2.25rem;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  background: none;
-  color: inherit;
   font: inherit;
-  font-size: 0.85rem;
-  line-height: 1;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--bs-border-radius);
 }
 .cal-day:disabled {
   cursor: default;
@@ -179,51 +221,68 @@ function eventClass(urgency: string | null): string {
 .cal-day--has-events {
   cursor: pointer;
 }
-.cal-day--has-events:hover,
-.cal-day--selected {
-  background-color: var(--bs-tertiary-bg);
+.cal-day--has-events:hover {
+  background-color: var(--cal-day-hover-bg);
+}
+.cal-day--outside,
+.cal-day--past {
+  color: var(--cal-day-muted-color);
 }
 .cal-day--outside {
-  color: var(--bs-secondary-color);
-  opacity: 0.45;
-}
-.cal-day--past {
-  color: var(--bs-secondary-color);
+  opacity: 0.5;
 }
 .cal-day--today {
-  border-color: var(--bs-primary);
   font-weight: 600;
+  color: var(--cal-day-today-color);
+  background-color: var(--cal-day-today-bg);
 }
 .cal-dot {
   position: absolute;
-  bottom: 12%;
-  width: 0.3rem;
-  height: 0.3rem;
+  bottom: 0.25rem;
+  left: 50%;
+  width: 0.25rem;
+  height: 0.25rem;
+  background-color: currentColor;
   border-radius: 50%;
-  background-color: var(--bs-secondary-color);
+  transform: translateX(-50%);
+  opacity: 0.6;
 }
 .cal-day--danger {
-  background-color: var(--bs-danger-bg-subtle);
-  color: var(--bs-danger-text-emphasis);
   font-weight: 600;
-}
-.cal-day--danger .cal-dot {
-  background-color: var(--bs-danger);
+  color: var(--bs-danger-text-emphasis);
+  background-color: var(--bs-danger-bg-subtle);
 }
 .cal-day--warning {
-  background-color: var(--bs-warning-bg-subtle);
-  color: var(--bs-warning-text-emphasis);
   font-weight: 600;
+  color: var(--bs-warning-text-emphasis);
+  background-color: var(--bs-warning-bg-subtle);
 }
+.cal-day--danger .cal-dot,
 .cal-day--warning .cal-dot {
-  background-color: var(--bs-warning);
+  opacity: 1;
 }
-.cal-day--danger:hover,
-.cal-day--danger.cal-day--selected {
+.cal-day--danger:hover {
   background-color: var(--bs-danger-border-subtle);
 }
-.cal-day--warning:hover,
-.cal-day--warning.cal-day--selected {
+.cal-day--warning:hover {
   background-color: var(--bs-warning-border-subtle);
+}
+.cal-day--selected,
+.cal-day--selected:hover {
+  color: var(--cal-day-selected-color);
+  background-color: var(--cal-day-selected-bg);
+}
+.cal-details {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: var(--bs-border-width) solid var(--cal-border-color);
+}
+.cal-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+.cal-actions .btn {
+  padding: 0.125rem 0.5rem;
 }
 </style>
