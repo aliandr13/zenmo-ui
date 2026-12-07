@@ -217,6 +217,15 @@ const displayRows = computed<{ txn: TxnResponse; merged: boolean }[]>(() => {
     .map((txn) => ({ txn, merged: !!txn.transferId && sidesOnPage.get(txn.transferId) === 2 }))
 })
 
+/**
+ * Hover text of the Transaction date cell (the table has no Posted date column). Rows posted before ZEN-025 have no
+ * post date; they fall back to the row's "Click to edit".
+ */
+function postDateHint(t: TxnResponse): string | undefined {
+  if (t.postDate) return `Posted ${t.postDate}`
+  return t.status === 'PENDING' ? 'Not posted yet' : undefined
+}
+
 /** Description prefix of a transfer side, e.g. "To AmEx - Credit" / "From Checking - Checking". */
 function transferLabel(t: TxnResponse): string {
   const other = t.counterpartAccountId ? accountLabel(t.counterpartAccountId) : 'deleted account'
@@ -533,7 +542,6 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <thead>
               <tr>
                 <th scope="col">Transaction date</th>
-                <th scope="col">Posted date</th>
                 <th scope="col">Account</th>
                 <th scope="col" class="text-end">Amount</th>
                 <th scope="col">Status</th>
@@ -550,8 +558,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 title="Click to edit"
                 @click="openEditForm(t)"
               >
-                <td>{{ t.transactionDate }}</td>
-                <td>{{ t.postDate || '—' }}</td>
+                <td :title="postDateHint(t)">{{ t.transactionDate }}</td>
                 <td>{{ accountLabel(t.accountId) }}</td>
                 <td class="text-end">
                   <!-- A merged transfer doesn't change the total: show the amount without sign or color. -->
