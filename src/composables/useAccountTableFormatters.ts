@@ -303,7 +303,8 @@ export function pendingAmount(a: Pick<AccountResponse, 'pendingTotal'>): number 
 /**
  * Tooltip for a Pending cell (ZEN-062): the balance with pending transactions included, e.g. "With pending: $1,285
  * (owed)". Shown without a minus sign like the balances; "(owed)" marks a negative result. Undefined when the pending
- * amount displays as zero, since it would only repeat the current balance.
+ * amount displays as zero, since it would only repeat the current balance, and when the balance is missing (its cell
+ * shows "—"), since the total would be made up.
  */
 export function withPendingHint(
   currentBalance: number | undefined,
@@ -311,7 +312,8 @@ export function withPendingHint(
   currency: string,
 ): string | undefined {
   if (displayedSign(pending, currency) === 0) return undefined
-  const total = (Number(currentBalance) || 0) + (Number(pending) || 0)
+  if (currentBalance == null || Number.isNaN(Number(currentBalance))) return undefined
+  const total = Number(currentBalance) + (Number(pending) || 0)
   const owed = displayedSign(total, currency) < 0 ? ' (owed)' : ''
   return `With pending: ${formatBalanceAbs(total, currency)}${owed}`
 }

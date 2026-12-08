@@ -91,6 +91,11 @@ function compareNullableNum(
   return dir === 'asc' ? cmp : -cmp
 }
 
+/** Name order (A→Z, ignoring case) used to break ties. */
+function compareNames(a: AccountResponse, b: AccountResponse): number {
+  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+}
+
 function sortCreditRows(list: AccountResponse[], key: CreditSortKey, dir: SortDir): AccountResponse[] {
   return [...list].sort((a, b) => {
     switch (key) {
@@ -106,7 +111,8 @@ function sortCreditRows(list: AccountResponse[], key: CreditSortKey, dir: SortDi
       case 'currentBalance':
         return compareNullableNum(a.currentBalance, b.currentBalance, dir)
       case 'pending':
-        return compareNullableNum(pendingAmount(a), pendingAmount(b), dir)
+        // Most accounts have nothing pending; ties go by name so the table doesn't look half sorted.
+        return compareNullableNum(pendingAmount(a), pendingAmount(b), dir) || compareNames(a, b)
       case 'utilization':
         return compareNullableNum(creditUtilization(a), creditUtilization(b), dir)
       case 'statementBalance':
@@ -127,7 +133,7 @@ function sortSimpleRows(list: AccountResponse[], key: SimpleSortKey, dir: SortDi
       const c = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
       return dir === 'asc' ? c : -c
     }
-    if (key === 'pending') return compareNullableNum(pendingAmount(a), pendingAmount(b), dir)
+    if (key === 'pending') return compareNullableNum(pendingAmount(a), pendingAmount(b), dir) || compareNames(a, b)
     return compareNullableNum(a.currentBalance, b.currentBalance, dir)
   })
 }
@@ -572,6 +578,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       :value="pendingAmount(a)"
                       :currency="a.currency"
                       negative-label="expense"
+                      positive-label="income / refund"
                       :hint="withPendingHint(a.currentBalance, a.pendingTotal, a.currency)"
                     />
                   </td>
@@ -588,6 +595,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       :value="creditPendingTotal"
                       :currency="creditTotalCurrency"
                       negative-label="expense"
+                      positive-label="income / refund"
                       :hint="withPendingHint(creditCurrentBalanceTotal, creditPendingTotal, creditTotalCurrency)"
                     />
                   </td>
@@ -660,6 +668,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         :value="pendingAmount(a)"
                         :currency="a.currency"
                         negative-label="expense"
+                        positive-label="income / refund"
                         :hint="withPendingHint(a.currentBalance, a.pendingTotal, a.currency)"
                       />
                     </td>
@@ -672,6 +681,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         :value="checkingPendingTotal"
                         :currency="checkingTotalCurrency"
                         negative-label="expense"
+                        positive-label="income / refund"
                         :hint="withPendingHint(checkingCurrentBalanceTotal, checkingPendingTotal, checkingTotalCurrency)"
                       />
                     </td>
@@ -741,6 +751,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         :value="pendingAmount(a)"
                         :currency="a.currency"
                         negative-label="expense"
+                        positive-label="income / refund"
                         :hint="withPendingHint(a.currentBalance, a.pendingTotal, a.currency)"
                       />
                     </td>
@@ -753,6 +764,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         :value="savingsPendingTotal"
                         :currency="savingsTotalCurrency"
                         negative-label="expense"
+                        positive-label="income / refund"
                         :hint="withPendingHint(savingsCurrentBalanceTotal, savingsPendingTotal, savingsTotalCurrency)"
                       />
                     </td>
