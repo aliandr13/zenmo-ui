@@ -109,6 +109,9 @@ async function openAddForm() {
     return
   }
   form.value = { closingDate: '', dueDate: '', balance: undefined }
+  // The latest closed period already has a statement: the default suggestion would be that same closing date (409 on
+  // save). Start empty; picking a closing date prefills the rest (onClosingDateChange).
+  if (!props.account.statementMissing) return
   prefilling.value = true
   try {
     const fresh = await getStatementSuggestion(props.account.id)
@@ -223,8 +226,8 @@ async function remove(s: StatementResponse) {
     <form v-if="formOpen" class="statement-form mb-3" novalidate @submit.prevent="save">
       <h3 class="h6">{{ editingId ? 'Edit statement' : 'New statement' }}</h3>
       <p v-if="!editingId" class="form-text mt-0">
-        Prefilled from your transactions: the card's balance at the end of the closing date. Check it against the
-        statement from your bank.
+        {{ account.statementMissing ? 'Prefilled' : 'Pick the closing date; the rest is prefilled' }} from your
+        transactions: the card's balance at the end of the closing date. Check it against the statement from your bank.
       </p>
       <div class="row g-2 align-items-end">
         <div class="col-12 col-sm-4">
