@@ -16,13 +16,14 @@ import {
   formatMoney,
   paymentDueUrgencyClass,
   pendingAmount,
-  statementBalanceCell,
+  statementRemaining,
   utilizationCell,
   utilizationValue,
   withPendingHint,
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
+import StatementRemaining from '@/components/StatementRemaining.vue'
 import AccountCalendarCard from '@/components/AccountCalendarCard.vue'
 import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal, BSpinner } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -37,7 +38,6 @@ function newAccountForm() {
     type: 'CREDIT' as AccountType,
     currency: 'USD',
     creditLimit: undefined as number | undefined,
-    statementBalance: undefined as number | undefined,
     paymentDueDay: undefined as number | undefined,
     closingDay: undefined as number | undefined,
     currentBalance: 0,
@@ -54,12 +54,10 @@ function accountToForm(a: AccountResponse): AccountForm {
     closingDay: a.closingDay as number | undefined,
     currentBalance: a.currentBalance ?? 0,
     creditLimit: undefined as number | undefined,
-    statementBalance: undefined as number | undefined,
     paymentDueDay: undefined as number | undefined,
   }
   if (a.type === 'CREDIT') {
     row.creditLimit = a.creditLimit
-    row.statementBalance = a.statementBalance
     row.paymentDueDay = a.paymentDueDay
   }
   return row
@@ -72,7 +70,7 @@ type CreditSortKey =
   | 'currentBalance'
   | 'pending'
   | 'utilization'
-  | 'statementBalance'
+  | 'remaining'
   | 'paymentDueDay'
   | 'closingDay'
 type SimpleSortKey = 'name' | 'currentBalance' | 'pending'
@@ -115,8 +113,9 @@ function sortCreditRows(list: AccountResponse[], key: CreditSortKey, dir: SortDi
         return compareNullableNum(pendingAmount(a), pendingAmount(b), dir) || compareNames(a, b)
       case 'utilization':
         return compareNullableNum(creditUtilization(a), creditUtilization(b), dir)
-      case 'statementBalance':
-        return compareNullableNum(a.statementBalance, b.statementBalance, dir)
+      case 'remaining':
+        // Cards without a statement go last; ties (e.g. all paid) go by name.
+        return compareNullableNum(statementRemaining(a), statementRemaining(b), dir) || compareNames(a, b)
       case 'paymentDueDay':
         return compareNullableNum(daysUntilPaymentDue(a), daysUntilPaymentDue(b), dir)
       case 'closingDay':
@@ -177,8 +176,9 @@ const creditLimitTotal = computed(() =>
 const creditUtilizationTotal = computed(() =>
   utilizationValue(creditCurrentBalanceTotal.value, creditLimitTotal.value),
 )
-const creditStatementBalanceTotal = computed(() =>
-  creditAccounts.value.reduce((sum, a) => sum + (Number(a.statementBalance) || 0), 0),
+/** Left to pay on the latest statements of all cards (ZEN-063). */
+const creditRemainingTotal = computed(() =>
+  creditAccounts.value.reduce((sum, a) => sum + (statementRemaining(a) ?? 0), 0),
 )
 const checkingTotalCurrency = computed(() => checkingAndCashAccounts.value[0]?.currency ?? 'USD')
 const checkingCurrentBalanceTotal = computed(() =>
@@ -252,10 +252,6 @@ function buildPatch(f: AccountForm, orig: AccountForm): AccountPatchRequest {
   if (numberChanged(f.currentBalance, orig.currentBalance)) patch.currentBalance = f.currentBalance
   if (f.type === 'CREDIT') {
     if (numberChanged(f.creditLimit, orig.creditLimit)) patch.creditLimit = f.creditLimit
-    // ZEN-058: an emptied statement balance is sent as 0 (leaving it out would keep the old value).
-    if (numberChanged(f.statementBalance, orig.statementBalance)) {
-      patch.statementBalance = isEmptyNumber(f.statementBalance) ? 0 : f.statementBalance
-    }
     if (numberChanged(f.paymentDueDay, orig.paymentDueDay)) patch.paymentDueDay = f.paymentDueDay
     if (numberChanged(f.closingDay, orig.closingDay)) patch.closingDay = f.closingDay
   }
@@ -371,7 +367,6 @@ function createPayload(f: AccountForm): AccountRequest {
     type: f.type,
     currency: f.currency,
     creditLimit: credit ? f.creditLimit : undefined,
-    statementBalance: credit && !isEmptyNumber(f.statementBalance) ? f.statementBalance : undefined,
     paymentDueDay: credit ? f.paymentDueDay : undefined,
     closingDay: credit ? f.closingDay : undefined,
     // Credit balances are stored negative (owed); on create the user enters the owed amount as a positive number.
@@ -529,11 +524,12 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   </th>
                   <th
                     scope="col"
-                    :aria-sort="ariaSortFor(creditSort.key, 'statementBalance', creditSort.dir)"
+                    :aria-sort="ariaSortFor(creditSort.key, 'remaining', creditSort.dir)"
+                    title="Left to pay on the latest statement"
                   >
-                    <button type="button" class="sortable-th" @click="toggleCreditSort('statementBalance')">
-                      Statement
-                      <span v-if="creditSort.key === 'statementBalance'" class="sort-indicator" aria-hidden="true">
+                    <button type="button" class="sortable-th" @click="toggleCreditSort('remaining')">
+                      Remaining
+                      <span v-if="creditSort.key === 'remaining'" class="sort-indicator" aria-hidden="true">
                         {{ creditSort.dir === 'asc' ? '▲' : '▼' }}
                       </span>
                     </button>
@@ -583,7 +579,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                     />
                   </td>
                   <td>{{ utilizationCell(creditUtilization(a)) }}</td>
-                  <td>{{ statementBalanceCell(a) }}</td>
+                  <td><StatementRemaining :account="a" /></td>
                   <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
                   <td :class="closingUrgencyClass(a)" :title="closingDaysLeft(a)">{{ closingCell(a, isNarrowViewport) }}</td>
                 </tr>
@@ -600,7 +596,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                     />
                   </td>
                   <td>{{ utilizationCell(creditUtilizationTotal) }}</td>
-                  <td>{{ formatMoney(creditStatementBalanceTotal, creditTotalCurrency) }}</td>
+                  <td>{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
                   <td></td>
                   <td></td>
                 </tr>
@@ -825,20 +821,6 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                 <div v-else-if="form.type === 'CREDIT'" class="form-text">
                   Owed amounts are negative (e.g. -200 = you owe 200).
                 </div>
-              </BFormGroup>
-              <BFormGroup
-                v-if="form.type === 'CREDIT'"
-                label="Statement balance (optional)"
-                label-for="acc-statement"
-                class="mb-3"
-              >
-                <input
-                  id="acc-statement"
-                  v-model.number="form.statementBalance"
-                  type="number"
-                  step="0.01"
-                  class="form-control"
-                />
               </BFormGroup>
               <BFormGroup
                 v-if="form.type === 'CREDIT'"

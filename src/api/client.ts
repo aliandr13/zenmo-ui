@@ -111,6 +111,15 @@ export async function logoutSession(): Promise<void> {
   }
 }
 
+/** The browser's IANA time zone (e.g. `America/New_York`), or undefined when the runtime can't tell. */
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function apiFetch(path: string, init: RequestInitWithAuth = {}): Promise<Response> {
   const { skipAuth, ...opts } = init
   const url = path.startsWith('http') ? path : `${baseUrl}${path}`
@@ -118,6 +127,9 @@ export async function apiFetch(path: string, init: RequestInitWithAuth = {}): Pr
   const doRequest = (token: string | null) => {
     const headers = new Headers(opts.headers)
     if (token) headers.set('Authorization', `Bearer ${token}`)
+    // The API computes "today" (statement status, closing dates) in this zone, not the server's (ZEN-063)
+    const zone = browserTimeZone()
+    if (zone && !headers.has('X-Time-Zone')) headers.set('X-Time-Zone', zone)
     if (!headers.has('Content-Type') && opts.body && typeof opts.body === 'string') {
       headers.set('Content-Type', 'application/json')
     }

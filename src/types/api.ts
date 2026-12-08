@@ -31,7 +31,6 @@ export interface AccountRequest {
   type: AccountType
   currency: string
   creditLimit?: number
-  statementBalance?: number
   paymentDueDay?: number
   closingDay?: number
   currentBalance?: number
@@ -50,6 +49,7 @@ export interface AccountResponse {
   currency: string
   creditLimit?: number
   currentBalance?: number
+  /** Balance of `lastStatement` (0 when none). Kept for older clients; the web UI reads `lastStatement`. */
   statementBalance?: number
   paymentDueDay?: number
   closingDay?: number
@@ -57,6 +57,46 @@ export interface AccountResponse {
   createdAt: string
   /** Sum of the account's PENDING transactions (0 when none); not included in `currentBalance`. */
   pendingTotal?: number
+  /** Credit card's latest statement with what is left to pay (ZEN-063); null for other types and cards without one. */
+  lastStatement?: StatementResponse | null
+  /** Credit card whose latest closed period (closing date before today) has no statement yet. */
+  statementMissing?: boolean
+}
+
+/**
+ * Payment status of a statement: PAID (nothing left), PARTIAL (something paid, not due yet), DUE (nothing paid, not
+ * due yet), OVERDUE (due date passed, something left).
+ */
+export type StatementStatus = 'PAID' | 'PARTIAL' | 'DUE' | 'OVERDUE'
+
+/** Body of `POST` / `PUT /api/accounts/{accountId}/statements[/{id}]`. Dates are `YYYY-MM-DD`. */
+export interface StatementRequest {
+  closingDate: string
+  dueDate: string
+  /** Amount billed at closing, positive when owed. */
+  balance: number
+}
+
+/**
+ * A closed statement period of a credit card. `paid` is the POSTED credits on the card (payments and refunds) after
+ * the closing date and up to the next statement's closing date; `remaining` = balance − paid, never below 0.
+ */
+export interface StatementResponse {
+  id: string
+  accountId: string
+  closingDate: string
+  dueDate: string
+  balance: number
+  paid: number
+  remaining: number
+  status: StatementStatus
+}
+
+/** Prefill for a new statement: the card's balance at the end of `closingDate` (positive when owed). */
+export interface StatementSuggestion {
+  closingDate: string
+  dueDate: string
+  balance: number
 }
 
 export interface CategoryRequest {

@@ -1,5 +1,10 @@
 import type { AccountResponse } from '@/types/api'
-import { daysUntilClosingDay, daysUntilPaymentDue, formatMoney } from '@/composables/useAccountTableFormatters'
+import {
+  daysUntilClosingDay,
+  daysUntilPaymentDue,
+  formatMoney,
+  statementRemaining,
+} from '@/composables/useAccountTableFormatters'
 
 function pickNearestByDays(
   accounts: AccountResponse[],
@@ -60,34 +65,37 @@ export function totalsLiquidByCurrency(accounts: AccountResponse[]): Map<string,
 }
 
 /**
- * Total owed on credit cards: sum of statement balances (per currency).
- * Statement balance is the billed amount; use currentBalance if you need card running balance instead.
+ * Due now on credit cards: what is left to pay on each card's latest statement (ZEN-063), per currency. Cards without
+ * a statement count as 0.
  */
-export function totalsCreditStatementByCurrency(accounts: AccountResponse[]): Map<string, number> {
+export function totalsCreditRemainingByCurrency(accounts: AccountResponse[]): Map<string, number> {
   const m = new Map<string, number>()
   for (const a of accounts) {
     if (a.type === 'CREDIT') {
-      addBalance(m, a, a.statementBalance)
+      addBalance(m, a, statementRemaining(a) ?? 0)
     }
   }
   return m
 }
 
-/** Utilization % per currency: sum(statement) / sum(limit) for CREDIT with limit > 0. */
+/**
+ * Utilization % per currency: amount owed (from the current balance, which is negative when owed) ÷ credit limit, for
+ * CREDIT accounts with a limit > 0. Like what card issuers report; a card in credit counts as 0 owed.
+ */
 export function creditUtilizationPercentByCurrency(accounts: AccountResponse[]): Map<string, number> {
-  const agg = new Map<string, { stmt: number; limit: number }>()
+  const agg = new Map<string, { owed: number; limit: number }>()
   for (const a of accounts) {
     if (a.type !== 'CREDIT' || a.creditLimit == null || a.creditLimit <= 0) continue
-    const stmt = a.statementBalance ?? 0
-    const row = agg.get(a.currency) ?? { stmt: 0, limit: 0 }
-    row.stmt += stmt
+    const owed = Math.max(0, -(Number(a.currentBalance) || 0))
+    const row = agg.get(a.currency) ?? { owed: 0, limit: 0 }
+    row.owed += owed
     row.limit += a.creditLimit
     agg.set(a.currency, row)
   }
   const out = new Map<string, number>()
-  for (const [cur, { stmt, limit }] of agg) {
+  for (const [cur, { owed, limit }] of agg) {
     if (limit > 0) {
-      out.set(cur, Math.min(100, Math.round((stmt / limit) * 1000) / 10))
+      out.set(cur, Math.min(100, Math.round((owed / limit) * 1000) / 10))
     }
   }
   return out

@@ -18,7 +18,7 @@ import {
   nearestPaymentDueAccount,
   totalsCheckingCashByCurrency,
   totalsLiquidByCurrency,
-  totalsCreditStatementByCurrency,
+  totalsCreditRemainingByCurrency,
   creditUtilizationPercentByCurrency,
   currencyTotalEntries,
   formatCurrencyTotals,
@@ -36,7 +36,7 @@ const nearestClosing = computed(() => nearestClosingAccount(accounts.value))
 const nearestDue = computed(() => nearestPaymentDueAccount(accounts.value))
 const checkingCashLines = computed(() => currencyTotalEntries(totalsCheckingCashByCurrency(accounts.value)))
 const liquidLines = computed(() => currencyTotalEntries(totalsLiquidByCurrency(accounts.value)))
-const creditStatementLines = computed(() => formatCurrencyTotals(totalsCreditStatementByCurrency(accounts.value)))
+const creditRemainingLines = computed(() => formatCurrencyTotals(totalsCreditRemainingByCurrency(accounts.value)))
 const utilizationLines = computed(() => formatUtilizationLines(creditUtilizationPercentByCurrency(accounts.value)))
 
 /** Transactions page with this account selected (summary card + last 30 days, ZEN-012). */
@@ -167,12 +167,14 @@ onMounted(async () => {
         <div class="col">
           <div class="card rounded-3 shadow-sm h-100">
             <div class="card-header py-3">
-              <h4 class="my-0 fw-normal">Credit (statement)</h4>
+              <h4 class="my-0 fw-normal">Credit (due now)</h4>
             </div>
             <div class="card-body">
-              <p class="text-muted small text-start mb-3">Total statement balances on credit cards.</p>
-              <ul v-if="creditStatementLines.length" class="list-unstyled mt-3 mb-4">
-                <li v-for="(line, i) in creditStatementLines" :key="i">{{ line }}</li>
+              <p class="text-muted small text-start mb-3">
+                Left to pay on the latest statements of your credit cards.
+              </p>
+              <ul v-if="creditRemainingLines.length" class="list-unstyled mt-3 mb-4">
+                <li v-for="(line, i) in creditRemainingLines" :key="i">{{ line }}</li>
               </ul>
               <p v-else class="text-muted small mb-0">No credit accounts.</p>
             </div>
@@ -202,7 +204,7 @@ onMounted(async () => {
               <h4 class="my-0 fw-normal">Utilization</h4>
             </div>
             <div class="card-body">
-              <p class="text-muted small text-start mb-3">Statement balance ÷ credit limit (per currency).</p>
+              <p class="text-muted small text-start mb-3">Owed now (current balance) ÷ credit limit (per currency).</p>
               <ul v-if="utilizationLines.length" class="list-unstyled mt-3 mb-4">
                 <li v-for="(line, i) in utilizationLines" :key="i">{{ line }}</li>
               </ul>
