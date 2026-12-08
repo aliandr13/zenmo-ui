@@ -12,7 +12,7 @@ const props = withDefaults(
     currency: string
     /** What a negative amount means here, e.g. "negative (owed)" for balances, "expense" for transactions. */
     negativeLabel?: string
-    /** Tooltip shown instead of the negative-label one (the screen-reader hint stays). */
+    /** Extra tooltip text; for a negative amount it follows the negative label ("Expense · <hint>"). */
     hint?: string
   }>(),
   { negativeLabel: 'negative (owed)' },
@@ -20,7 +20,11 @@ const props = withDefaults(
 
 const isNegative = computed(() => displayedSign(props.value, props.currency) < 0)
 const negativeTitle = computed(() => props.negativeLabel.charAt(0).toUpperCase() + props.negativeLabel.slice(1))
-const title = computed(() => props.hint ?? (isNegative.value ? negativeTitle.value : undefined))
+/** The negative label stays in the tooltip even with a hint, so the sign isn't conveyed by color alone. */
+const title = computed(() => {
+  if (!isNegative.value) return props.hint
+  return props.hint ? `${negativeTitle.value} · ${props.hint}` : negativeTitle.value
+})
 </script>
 
 <template>
