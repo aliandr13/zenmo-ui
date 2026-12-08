@@ -234,6 +234,8 @@ async function remove(s: StatementResponse) {
       <p v-if="!editingId" class="form-text mt-0">
         {{ account.statementMissing ? 'Prefilled' : 'Pick the closing date; the rest is prefilled' }} from your
         transactions: the card's balance at the end of the closing date. Check it against the statement from your bank.
+        Use the bank's closing date; if it's later than usual (e.g. after a weekend), add the statement once that day
+        has passed.
       </p>
       <div class="row g-2 align-items-end">
         <div class="col-12 col-sm-4">

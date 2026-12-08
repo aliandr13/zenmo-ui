@@ -10,8 +10,9 @@ import {
 
 /**
  * What is left to pay on a credit card's latest statement (ZEN-063): a green "Paid" badge, or the amount with its
- * status badge ("Partially paid", "Due", or "Overdue" once the due date has passed). A "New statement" badge marks a closed period that has no statement
- * yet. The tooltip names the statement (balance, closing and due dates, paid so far).
+ * status badge ("Partially paid", "Due", or "Overdue" once the due date has passed). A "New statement" badge marks a
+ * closed period that has no statement yet. The tooltip names the statement (balance, closing and due dates, paid so
+ * far).
  */
 const props = defineProps<{ account: AccountResponse }>()
 
