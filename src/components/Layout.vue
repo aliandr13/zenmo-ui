@@ -32,7 +32,7 @@ function setTheme(mode: 'light' | 'dark' | 'system') {
 
 <template>
   <div class="layout">
-    <BNavbar variant="dark" toggleable="lg" class="navbar-dark">
+    <BNavbar variant="dark" toggleable="lg" sticky="top" class="navbar-dark">
       <BNavbarBrand :to="{ name: 'Dashboard' }">Zenmo</BNavbarBrand>
       <BNavbarToggle target="nav-collapse" />
       <BCollapse id="nav-collapse" is-nav>
