@@ -62,16 +62,19 @@ async function loadSuggestion() {
   }
 }
 
+/** Bumped by every loadHistory(), so only the newest request's response is shown (calls can overlap after a save). */
+let historyRequest = 0
+
 async function loadHistory() {
-  const id = props.account.id
+  const request = ++historyRequest
   historyLoading.value = true
   try {
-    const list = await listStatements(id)
-    if (props.account.id === id) history.value = list
+    const list = await listStatements(props.account.id)
+    if (request === historyRequest) history.value = list
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Could not load statements'
+    if (request === historyRequest) error.value = e instanceof Error ? e.message : 'Could not load statements'
   } finally {
-    historyLoading.value = false
+    if (request === historyRequest) historyLoading.value = false
   }
 }
 
@@ -86,6 +89,8 @@ watch(
   () => props.account,
   (now, before) => {
     if (!before || now.id !== before.id) {
+      historyRequest++
+      historyLoading.value = false
       showHistory.value = false
       history.value = []
       closeForm()

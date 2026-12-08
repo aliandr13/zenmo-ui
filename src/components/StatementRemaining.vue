@@ -9,8 +9,8 @@ import {
 } from '@/composables/useAccountTableFormatters'
 
 /**
- * What is left to pay on a credit card's latest statement (ZEN-063): a green "Paid" badge, or the amount with an
- * "Overdue" badge once the due date has passed. A "New statement" badge marks a closed period that has no statement
+ * What is left to pay on a credit card's latest statement (ZEN-063): a green "Paid" badge, or the amount with its
+ * status badge ("Partially paid", "Due", or "Overdue" once the due date has passed). A "New statement" badge marks a closed period that has no statement
  * yet. The tooltip names the statement (balance, closing and due dates, paid so far).
  */
 const props = defineProps<{ account: AccountResponse }>()
@@ -26,7 +26,6 @@ const hint = computed(() => statementHint(props.account))
       <template v-else>
         {{ formatMoney(statement.remaining, account.currency) }}
         <span
-          v-if="statement.status === 'OVERDUE'"
           class="badge ms-1"
           :class="`text-bg-${statementStatusVariant(statement.status)}`"
           >{{ statementStatusLabel(statement.status) }}</span
