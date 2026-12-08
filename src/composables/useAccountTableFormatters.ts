@@ -1,4 +1,4 @@
-import type { AccountResponse, AccountType } from '@/types/api'
+import type { AccountResponse, AccountType, StatementStatus } from '@/types/api'
 
 export function typeLabel(t: AccountType): string {
   switch (t) {
@@ -60,8 +60,74 @@ export function balanceClass(value: number | undefined, currency: string): strin
   return sign < 0 ? 'text-danger' : 'text-success'
 }
 
-export function statementBalanceCell(a: AccountResponse): string {
-  return formatMoney(a.statementBalance, a.currency)
+/**
+ * What is left to pay on a credit card's latest statement (ZEN-063); undefined when it isn't a credit card or has no
+ * statement yet.
+ */
+export function statementRemaining(a: AccountResponse): number | undefined {
+  if (a.type !== 'CREDIT' || !a.lastStatement) return undefined
+  return Number(a.lastStatement.remaining)
+}
+
+/**
+ * A `YYYY-MM-DD` date from the API as "Nov 28" (with the year when it isn't this year, "Nov 28, 2025"). Parsed as a
+ * local date: `new Date('2026-11-28')` would be UTC midnight, the day before in time zones west of UTC.
+ */
+export function formatIsoDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return iso
+  const date = new Date(y, m - 1, d)
+  const sameYear = y === new Date().getFullYear()
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(date)
+}
+
+const STATEMENT_STATUS_LABELS: Record<StatementStatus, string> = {
+  PAID: 'Paid',
+  PARTIAL: 'Partially paid',
+  DUE: 'Due',
+  OVERDUE: 'Overdue',
+}
+
+export function statementStatusLabel(status: StatementStatus): string {
+  return STATEMENT_STATUS_LABELS[status] ?? status
+}
+
+/** Bootstrap badge colour of a statement status. */
+export function statementStatusVariant(status: StatementStatus): 'success' | 'info' | 'secondary' | 'danger' {
+  switch (status) {
+    case 'PAID':
+      return 'success'
+    case 'PARTIAL':
+      return 'info'
+    case 'OVERDUE':
+      return 'danger'
+    default:
+      return 'secondary'
+  }
+}
+
+/**
+ * Tooltip of a Remaining cell: the statement it comes from, e.g. "Statement $450.00 · closed Nov 28 · due Dec 22 ·
+ * paid $100.00". Mentions a missing newer statement. Undefined when there is nothing to say.
+ */
+export function statementHint(a: AccountResponse): string | undefined {
+  if (a.type !== 'CREDIT') return undefined
+  const parts: string[] = []
+  const s = a.lastStatement
+  if (s) {
+    parts.push(`Statement ${formatMoney(s.balance, a.currency)}`)
+    parts.push(`closed ${formatIsoDate(s.closingDate)}`)
+    parts.push(`due ${formatIsoDate(s.dueDate)}`)
+    if (displayedSign(s.paid, a.currency) > 0) parts.push(`paid ${formatMoney(s.paid, a.currency)}`)
+  }
+  const text = parts.join(' · ')
+  if (!a.statementMissing) return text || undefined
+  const missing = 'The latest statement is not entered yet'
+  return text ? `${text}. ${missing}` : missing
 }
 
 export function limitCell(a: AccountResponse): string {
@@ -225,10 +291,9 @@ export function dateUrgencyLevel(days: number): DateUrgency | null {
   return null
 }
 
-/** True when a payment due date should be flagged at all: there is a statement balance owed. */
+/** True when a payment due date should be flagged at all: something is left to pay on the latest statement. */
 export function hasStatementBalanceOwed(a: AccountResponse): boolean {
-  const stmt = a.statementBalance
-  return stmt != null && !Number.isNaN(stmt) && stmt > 0
+  return displayedSign(statementRemaining(a), a.currency) > 0
 }
 
 /** Bootstrap text classes for a date `days` away: red within 3 days (<= 3), yellow under 7, none otherwise. */
@@ -237,7 +302,7 @@ function dateUrgencyClass(days: number): string {
   return level ? `text-${level} fw-semibold` : ''
 }
 
-/** Bootstrap text classes when payment is soon and there is a statement balance owed. */
+/** Bootstrap text classes when payment is soon and something is left to pay on the latest statement. */
 export function paymentDueUrgencyClass(a: AccountResponse): string {
   if (a.type !== 'CREDIT' || a.paymentDueDay == null) return ''
   if (!hasStatementBalanceOwed(a)) return ''

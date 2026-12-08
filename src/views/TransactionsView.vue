@@ -515,7 +515,11 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     <ErrorAlert v-model="error" class="mb-3" />
     <ErrorAlert v-model="lookupError" variant="warning" class="mb-3" />
 
-    <AccountSummaryCard v-if="selectedAccount" :account="selectedAccount" />
+    <AccountSummaryCard
+      v-if="selectedAccount"
+      :account="selectedAccount"
+      @statements-changed="refreshAccounts"
+    />
 
     <div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3 transactions-toolbar">
       <div class="d-flex flex-wrap align-items-center gap-2">

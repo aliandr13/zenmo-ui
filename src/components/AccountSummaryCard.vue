@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import type { AccountResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
+import StatementRemaining from '@/components/StatementRemaining.vue'
+import StatementsPanel from '@/components/StatementsPanel.vue'
 import {
   availableCredit,
   closingCell,
@@ -14,13 +16,17 @@ import {
   formatMoney,
   limitCell,
   paymentDueUrgencyClass,
-  statementBalanceCell,
   typeLabel,
   utilizationCell,
 } from '@/composables/useAccountTableFormatters'
 
-/** Account details shown above the transaction list when one account is selected (ZEN-012). */
+/**
+ * Account details shown above the transaction list when one account is selected (ZEN-012); for a credit card also its
+ * statements (ZEN-063). Emits `statements-changed` after a statement was saved or deleted, so the page reloads the
+ * account.
+ */
 const props = defineProps<{ account: AccountResponse }>()
+const emit = defineEmits<{ 'statements-changed': [] }>()
 
 const isCredit = computed(() => props.account.type === 'CREDIT')
 const hasPending = computed(() => displayedSign(props.account.pendingTotal, props.account.currency) !== 0)
@@ -61,8 +67,8 @@ const available = computed(() => availableCredit(props.account))
         </div>
         <template v-if="isCredit">
           <div class="col">
-            <dt>Statement balance</dt>
-            <dd>{{ statementBalanceCell(account) }}</dd>
+            <dt>Statement remaining</dt>
+            <dd><StatementRemaining :account="account" /></dd>
           </div>
           <div class="col">
             <dt>Available credit</dt>
@@ -89,6 +95,7 @@ const available = computed(() => availableCredit(props.account))
           </div>
         </template>
       </dl>
+      <StatementsPanel v-if="isCredit" :account="account" @changed="emit('statements-changed')" />
     </div>
   </section>
 </template>
