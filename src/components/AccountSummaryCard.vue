@@ -51,7 +51,12 @@ const available = computed(() => availableCredit(props.account))
         <div v-if="hasPending" class="col">
           <dt>Pending</dt>
           <dd>
-            <SignedAmount :value="account.pendingTotal" :currency="account.currency" negative-label="expense" />
+            <SignedAmount
+              :value="account.pendingTotal"
+              :currency="account.currency"
+              negative-label="expense"
+              positive-label="income / refund"
+            />
           </dd>
         </div>
         <template v-if="isCredit">
