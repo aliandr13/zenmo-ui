@@ -128,7 +128,8 @@ async function openAddForm() {
 
 /** Adding: a new closing date recalculates the due date and the balance at closing for that date. */
 async function onClosingDateChange() {
-  if (editingId.value || !form.value.closingDate) return
+  // A future date is rejected by the API too; save() shows the message.
+  if (editingId.value || !form.value.closingDate || form.value.closingDate > todayIso()) return
   const closing = form.value.closingDate
   prefilling.value = true
   try {
