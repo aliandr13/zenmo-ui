@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import type { AccountResponse, StatementSuggestion } from '@/types/api'
-import { createStatement, getStatementSuggestion } from '@/api/statements'
+import type { AccountResponse, StatementResponse, StatementSuggestion } from '@/types/api'
+import { createStatement, getStatementSuggestion, listStatements, updateStatement } from '@/api/statements'
 import StatementsPanel from './StatementsPanel.vue'
 
 vi.mock('@/api/statements')
 
 const suggestionApi = vi.mocked(getStatementSuggestion)
 const createApi = vi.mocked(createStatement)
+const listApi = vi.mocked(listStatements)
+const updateApi = vi.mocked(updateStatement)
 
 const ACCOUNT_ID = 'acc-1'
 
@@ -41,10 +43,28 @@ function mountPanel(statementMissing: boolean): VueWrapper {
   return mount(StatementsPanel, { props: { account: account(statementMissing) } })
 }
 
+function statement(overrides: Partial<StatementResponse> = {}): StatementResponse {
+  return {
+    id: 'stmt-1',
+    accountId: ACCOUNT_ID,
+    closingDate: '2026-10-15',
+    dueDate: '2026-11-10',
+    balance: 300,
+    paid: 300,
+    remaining: 0,
+    status: 'PAID',
+    ...overrides,
+  }
+}
+
+function button(wrapper: VueWrapper, text: string) {
+  const found = wrapper.findAll('button').find((b) => b.text() === text)
+  if (!found) throw new Error(`"${text}" button not found`)
+  return found
+}
+
 function addButton(wrapper: VueWrapper) {
-  const button = wrapper.findAll('button').find((b) => b.text() === 'Add statement')
-  if (!button) throw new Error('"Add statement" button not found')
-  return button
+  return button(wrapper, 'Add statement')
 }
 
 function input(wrapper: VueWrapper, id: 'closing' | 'due' | 'balance') {
@@ -139,6 +159,61 @@ describe('StatementsPanel', () => {
 
       expect(wrapper.find('[role="alert"]').text()).toBe('Due date must not be before the closing date')
       expect(createApi).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('saving', () => {
+    it('creates the statement with a numeric balance, closes the form and emits changed', async () => {
+      suggestionApi.mockResolvedValue({ closingDate: '2026-11-15', dueDate: '2026-12-10', balance: 432.1 })
+      createApi.mockResolvedValue(statement({ id: 'stmt-2', closingDate: '2026-11-15', balance: 500.25 }))
+      const wrapper = mountPanel(false)
+      await addButton(wrapper).trigger('click')
+      await pickClosingDate(wrapper, '2026-11-15')
+      await flushPromises()
+
+      await input(wrapper, 'balance').setValue('500.25')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(createApi).toHaveBeenCalledExactlyOnceWith(ACCOUNT_ID, {
+        closingDate: '2026-11-15',
+        dueDate: '2026-12-10',
+        balance: 500.25,
+      })
+      expect(wrapper.find('form').exists()).toBe(false)
+      expect(wrapper.emitted('changed')).toHaveLength(1)
+      expect(listApi).not.toHaveBeenCalled()
+    })
+
+    it('edits a statement from the history without requesting a suggestion', async () => {
+      listApi.mockResolvedValue([statement()])
+      updateApi.mockResolvedValue(statement({ closingDate: '2026-10-14', balance: 310 }))
+      const wrapper = mountPanel(false)
+      await button(wrapper, 'Statement history').trigger('click')
+      await flushPromises()
+
+      await button(wrapper, 'Edit').trigger('click')
+
+      expect(wrapper.find('form h3').text()).toBe('Edit statement')
+      expect(input(wrapper, 'closing').element.value).toBe('2026-10-15')
+      expect(input(wrapper, 'due').element.value).toBe('2026-11-10')
+      expect(input(wrapper, 'balance').element.value).toBe('300')
+
+      await pickClosingDate(wrapper, '2026-10-14')
+      await input(wrapper, 'balance').setValue('310')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(suggestionApi).not.toHaveBeenCalled()
+      expect(createApi).not.toHaveBeenCalled()
+      expect(updateApi).toHaveBeenCalledExactlyOnceWith(ACCOUNT_ID, 'stmt-1', {
+        closingDate: '2026-10-14',
+        dueDate: '2026-11-10',
+        balance: 310,
+      })
+      expect(wrapper.find('form').exists()).toBe(false)
+      expect(listApi).toHaveBeenCalledTimes(2)
+      expect(wrapper.emitted('changed')).toHaveLength(1)
     })
   })
 
