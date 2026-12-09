@@ -17,6 +17,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # a hung test fails fast instead of running to GitHub's 6-hour default
     steps:
       - uses: actions/checkout@v7
 
