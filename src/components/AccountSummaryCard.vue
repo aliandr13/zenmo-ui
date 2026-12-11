@@ -42,10 +42,7 @@ const available = computed(() => availableCredit(props.account))
           {{ account.name }}
           <span class="text-body-secondary fw-normal">· {{ typeLabel(account.type) }} · {{ account.currency }}</span>
         </h2>
-        <RouterLink
-          :to="{ name: 'Accounts', query: { edit: account.id } }"
-          class="btn btn-sm btn-outline-secondary"
-        >
+        <RouterLink :to="{ name: 'Accounts', query: { edit: account.id } }" class="btn btn-sm btn-outline-secondary">
           Edit account
         </RouterLink>
       </div>
@@ -84,7 +81,9 @@ const available = computed(() => availableCredit(props.account))
           </div>
           <div class="col">
             <dt>Utilization</dt>
-            <dd :class="utilizationClass(creditUtilization(account))">{{ utilizationCell(creditUtilization(account)) }}</dd>
+            <dd :class="utilizationClass(creditUtilization(account))">
+              {{ utilizationCell(creditUtilization(account)) }}
+            </dd>
           </div>
           <div class="col">
             <dt>Payment due</dt>

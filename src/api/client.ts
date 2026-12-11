@@ -96,7 +96,10 @@ async function doRefresh(): Promise<string> {
 
 /** Single-flight: parallel 401s share one refresh call (the refresh token rotates on every use). */
 export function refreshAccessToken(): Promise<string> {
-  if (!refreshPromise) refreshPromise = doRefresh().finally(() => { refreshPromise = null })
+  if (!refreshPromise)
+    refreshPromise = doRefresh().finally(() => {
+      refreshPromise = null
+    })
   return refreshPromise
 }
 
@@ -173,11 +176,7 @@ export async function apiJson<T>(path: string, init: RequestInitWithAuth = {}): 
     } catch {
       /* ignore */
     }
-    const apiMsg =
-      err.message ||
-      err.detail ||
-      err.title ||
-      (typeof err.error === 'string' ? err.error : undefined)
+    const apiMsg = err.message || err.detail || err.title || (typeof err.error === 'string' ? err.error : undefined)
     // The proxy's own 502/503/504 (empty or non-JSON body): the API is down. Keep an API's own 503 message.
     if (isGatewayStatus(res.status) && !apiMsg) {
       logUnreachable(path, `HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`)

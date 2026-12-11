@@ -68,21 +68,10 @@ function accountToForm(a: AccountResponse): AccountForm {
 
 type SortDir = 'asc' | 'desc'
 type CreditSortKey =
-  | 'nextDate'
-  | 'name'
-  | 'currentBalance'
-  | 'pending'
-  | 'utilization'
-  | 'remaining'
-  | 'paymentDueDay'
-  | 'closingDay'
+  'nextDate' | 'name' | 'currentBalance' | 'pending' | 'utilization' | 'remaining' | 'paymentDueDay' | 'closingDay'
 type SimpleSortKey = 'name' | 'currentBalance' | 'pending'
 
-function compareNullableNum(
-  a: number | undefined | null,
-  b: number | undefined | null,
-  dir: SortDir,
-): number {
+function compareNullableNum(a: number | undefined | null, b: number | undefined | null, dir: SortDir): number {
   const na = a == null || Number.isNaN(Number(a)) ? null : Number(a)
   const nb = b == null || Number.isNaN(Number(b)) ? null : Number(b)
   if (na === null && nb === null) return 0
@@ -147,9 +136,7 @@ function ariaSortFor(activeKey: string, key: string, dir: SortDir): 'ascending' 
 
 const accounts = ref<AccountResponse[]>([])
 const creditAccounts = computed(() => accounts.value.filter((a) => a.type === 'CREDIT'))
-const checkingAndCashAccounts = computed(() =>
-  accounts.value.filter((a) => a.type === 'CHECKING' || a.type === 'CASH'),
-)
+const checkingAndCashAccounts = computed(() => accounts.value.filter((a) => a.type === 'CHECKING' || a.type === 'CASH'))
 const savingsAccounts = computed(() => accounts.value.filter((a) => a.type === 'SAVINGS'))
 /** Accounts for the calendar: archived cards are left out, so a closed card's due date doesn't look current. */
 const activeAccounts = computed(() => accounts.value.filter((a) => !a.archived))
@@ -173,9 +160,7 @@ const creditCurrentBalanceTotal = computed(() =>
   creditAccounts.value.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0),
 )
 const creditPendingTotal = computed(() => creditAccounts.value.reduce((sum, a) => sum + pendingAmount(a), 0))
-const creditLimitTotal = computed(() =>
-  creditAccounts.value.reduce((sum, a) => sum + (Number(a.creditLimit) || 0), 0),
-)
+const creditLimitTotal = computed(() => creditAccounts.value.reduce((sum, a) => sum + (Number(a.creditLimit) || 0), 0))
 /** Total utilization: owed on all cards ÷ total limit; an overpaid card counts as 0 owed (like the Dashboard). */
 const creditUtilizationTotal = computed(() =>
   utilizationValue(
@@ -191,9 +176,7 @@ const checkingTotalCurrency = computed(() => checkingAndCashAccounts.value[0]?.c
 const checkingCurrentBalanceTotal = computed(() =>
   checkingAndCashAccounts.value.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0),
 )
-const checkingPendingTotal = computed(() =>
-  checkingAndCashAccounts.value.reduce((sum, a) => sum + pendingAmount(a), 0),
-)
+const checkingPendingTotal = computed(() => checkingAndCashAccounts.value.reduce((sum, a) => sum + pendingAmount(a), 0))
 const savingsTotalCurrency = computed(() => savingsAccounts.value[0]?.currency ?? 'USD')
 const savingsCurrentBalanceTotal = computed(() =>
   savingsAccounts.value.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0),
@@ -459,7 +442,9 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
 
 <template>
   <div class="accounts-page">
-    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom gap-2">
+    <div
+      class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom gap-2"
+    >
       <h1 class="h2 mb-0">Accounts</h1>
       <BButton variant="primary" @click="openAddForm">Add account</BButton>
     </div>
@@ -485,10 +470,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
             <table class="table table-striped table-sm table-hover align-middle text-center">
               <thead>
                 <tr>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(creditSort.key, 'name', creditSort.dir)"
-                  >
+                  <th scope="col" :aria-sort="ariaSortFor(creditSort.key, 'name', creditSort.dir)">
                     <button type="button" class="sortable-th" @click="toggleCreditSort('name')">
                       Name
                       <span v-if="creditSort.key === 'name'" class="sort-indicator" aria-hidden="true">
@@ -496,10 +478,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       </span>
                     </button>
                   </th>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(creditSort.key, 'currentBalance', creditSort.dir)"
-                  >
+                  <th scope="col" :aria-sort="ariaSortFor(creditSort.key, 'currentBalance', creditSort.dir)">
                     <button type="button" class="sortable-th" @click="toggleCreditSort('currentBalance')">
                       Current
                       <span v-if="creditSort.key === 'currentBalance'" class="sort-indicator" aria-hidden="true">
@@ -507,10 +486,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       </span>
                     </button>
                   </th>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(creditSort.key, 'pending', creditSort.dir)"
-                  >
+                  <th scope="col" :aria-sort="ariaSortFor(creditSort.key, 'pending', creditSort.dir)">
                     <button type="button" class="sortable-th" @click="toggleCreditSort('pending')">
                       Pending
                       <span v-if="creditSort.key === 'pending'" class="sort-indicator" aria-hidden="true">
@@ -518,10 +494,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       </span>
                     </button>
                   </th>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(creditSort.key, 'utilization', creditSort.dir)"
-                  >
+                  <th scope="col" :aria-sort="ariaSortFor(creditSort.key, 'utilization', creditSort.dir)">
                     <button type="button" class="sortable-th" @click="toggleCreditSort('utilization')">
                       Utilization
                       <span v-if="creditSort.key === 'utilization'" class="sort-indicator" aria-hidden="true">
@@ -542,10 +515,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       </span>
                     </button>
                   </th>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(creditSort.key, 'paymentDueDay', creditSort.dir)"
-                  >
+                  <th scope="col" :aria-sort="ariaSortFor(creditSort.key, 'paymentDueDay', creditSort.dir)">
                     <button type="button" class="sortable-th" @click="toggleCreditSort('paymentDueDay')">
                       Payment
                       <span v-if="creditSort.key === 'paymentDueDay'" class="sort-indicator" aria-hidden="true">
@@ -553,10 +523,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       </span>
                     </button>
                   </th>
-                  <th
-                    scope="col"
-                    :aria-sort="ariaSortFor(creditSort.key, 'closingDay', creditSort.dir)"
-                  >
+                  <th scope="col" :aria-sort="ariaSortFor(creditSort.key, 'closingDay', creditSort.dir)">
                     <button type="button" class="sortable-th" @click="toggleCreditSort('closingDay')">
                       Closing
                       <span v-if="creditSort.key === 'closingDay'" class="sort-indicator" aria-hidden="true">
@@ -590,7 +557,9 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   <td class="text-end" :title="statementHint(a)">{{ remainingCell(a) }}</td>
                   <td class="text-start" :title="statementHint(a)"><StatementStatusBadges :account="a" /></td>
                   <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
-                  <td :class="closingUrgencyClass(a)" :title="closingDaysLeft(a)">{{ closingCell(a, isNarrowViewport) }}</td>
+                  <td :class="closingUrgencyClass(a)" :title="closingDaysLeft(a)">
+                    {{ closingCell(a, isNarrowViewport) }}
+                  </td>
                 </tr>
                 <tr class="fw-semibold table-group-divider">
                   <th scope="row">Total</th>
@@ -604,7 +573,9 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       :hint="withPendingHint(creditCurrentBalanceTotal, creditPendingTotal, creditTotalCurrency)"
                     />
                   </td>
-                  <td :class="utilizationClass(creditUtilizationTotal)">{{ utilizationCell(creditUtilizationTotal) }}</td>
+                  <td :class="utilizationClass(creditUtilizationTotal)">
+                    {{ utilizationCell(creditUtilizationTotal) }}
+                  </td>
                   <td class="text-end">{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
                   <td></td>
                   <td></td>
@@ -623,10 +594,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
               <table class="table table-striped table-sm table-hover align-middle text-center">
                 <thead>
                   <tr>
-                    <th
-                      scope="col"
-                      :aria-sort="ariaSortFor(checkingSort.key, 'name', checkingSort.dir)"
-                    >
+                    <th scope="col" :aria-sort="ariaSortFor(checkingSort.key, 'name', checkingSort.dir)">
                       <button type="button" class="sortable-th" @click="toggleCheckingSort('name')">
                         Name
                         <span v-if="checkingSort.key === 'name'" class="sort-indicator" aria-hidden="true">
@@ -634,10 +602,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         </span>
                       </button>
                     </th>
-                    <th
-                      scope="col"
-                      :aria-sort="ariaSortFor(checkingSort.key, 'currentBalance', checkingSort.dir)"
-                    >
+                    <th scope="col" :aria-sort="ariaSortFor(checkingSort.key, 'currentBalance', checkingSort.dir)">
                       <button type="button" class="sortable-th" @click="toggleCheckingSort('currentBalance')">
                         Current
                         <span v-if="checkingSort.key === 'currentBalance'" class="sort-indicator" aria-hidden="true">
@@ -645,10 +610,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         </span>
                       </button>
                     </th>
-                    <th
-                      scope="col"
-                      :aria-sort="ariaSortFor(checkingSort.key, 'pending', checkingSort.dir)"
-                    >
+                    <th scope="col" :aria-sort="ariaSortFor(checkingSort.key, 'pending', checkingSort.dir)">
                       <button type="button" class="sortable-th" @click="toggleCheckingSort('pending')">
                         Pending
                         <span v-if="checkingSort.key === 'pending'" class="sort-indicator" aria-hidden="true">
@@ -688,7 +650,9 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         :currency="checkingTotalCurrency"
                         negative-label="expense"
                         positive-label="income / refund"
-                        :hint="withPendingHint(checkingCurrentBalanceTotal, checkingPendingTotal, checkingTotalCurrency)"
+                        :hint="
+                          withPendingHint(checkingCurrentBalanceTotal, checkingPendingTotal, checkingTotalCurrency)
+                        "
                       />
                     </td>
                   </tr>
@@ -706,10 +670,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
               <table class="table table-striped table-sm table-hover align-middle text-center">
                 <thead>
                   <tr>
-                    <th
-                      scope="col"
-                      :aria-sort="ariaSortFor(savingsSort.key, 'name', savingsSort.dir)"
-                    >
+                    <th scope="col" :aria-sort="ariaSortFor(savingsSort.key, 'name', savingsSort.dir)">
                       <button type="button" class="sortable-th" @click="toggleSavingsSort('name')">
                         Name
                         <span v-if="savingsSort.key === 'name'" class="sort-indicator" aria-hidden="true">
@@ -717,10 +678,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         </span>
                       </button>
                     </th>
-                    <th
-                      scope="col"
-                      :aria-sort="ariaSortFor(savingsSort.key, 'currentBalance', savingsSort.dir)"
-                    >
+                    <th scope="col" :aria-sort="ariaSortFor(savingsSort.key, 'currentBalance', savingsSort.dir)">
                       <button type="button" class="sortable-th" @click="toggleSavingsSort('currentBalance')">
                         Current
                         <span v-if="savingsSort.key === 'currentBalance'" class="sort-indicator" aria-hidden="true">
@@ -728,10 +686,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                         </span>
                       </button>
                     </th>
-                    <th
-                      scope="col"
-                      :aria-sort="ariaSortFor(savingsSort.key, 'pending', savingsSort.dir)"
-                    >
+                    <th scope="col" :aria-sort="ariaSortFor(savingsSort.key, 'pending', savingsSort.dir)">
                       <button type="button" class="sortable-th" @click="toggleSavingsSort('pending')">
                         Pending
                         <span v-if="savingsSort.key === 'pending'" class="sort-indicator" aria-hidden="true">
@@ -783,11 +738,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
         </div>
       </template>
 
-      <section
-        v-if="showForm"
-        id="account-form"
-        class="card border mb-4"
-      >
+      <section v-if="showForm" id="account-form" class="card border mb-4">
         <div class="card-body">
           <h2 class="h5 card-title">{{ editingAccountId ? 'Edit account' : 'New account' }}</h2>
           <BForm class="account-form" @submit.prevent="submitAccount">
@@ -797,13 +748,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
             <BAlert :model-value="!!refreshWarning" variant="warning" class="mb-3">{{ refreshWarning }}</BAlert>
             <fieldset :disabled="refreshing">
               <BFormGroup label="Type" label-for="acc-type" class="mb-3">
-                <select
-                  id="acc-type"
-                  v-model="form.type"
-                  class="form-select"
-                  :disabled="!!editingAccountId"
-                  required
-                >
+                <select id="acc-type" v-model="form.type" class="form-select" :disabled="!!editingAccountId" required>
                   <option value="CREDIT">Credit</option>
                   <option value="CHECKING">Checking</option>
                   <option value="CASH">Cash</option>
@@ -832,12 +777,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   Owed amounts are negative (e.g. -200 = you owe 200).
                 </div>
               </BFormGroup>
-              <BFormGroup
-                v-if="form.type === 'CREDIT'"
-                label="Credit limit *"
-                label-for="acc-limit"
-                class="mb-3"
-              >
+              <BFormGroup v-if="form.type === 'CREDIT'" label="Credit limit *" label-for="acc-limit" class="mb-3">
                 <input
                   id="acc-limit"
                   v-model.number="form.creditLimit"
@@ -921,14 +861,10 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
       header-text-variant="white"
       header-close-class="btn-close-white"
     >
-      <p class="mb-0">
-        Are you sure you want to delete this account? This action cannot be undone.
-      </p>
+      <p class="mb-0">Are you sure you want to delete this account? This action cannot be undone.</p>
       <ErrorAlert v-model="deleteError" class="mt-3 mb-0" />
       <template #footer="{ hide }">
-        <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')">
-          Cancel
-        </BButton>
+        <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')"> Cancel </BButton>
         <BButton variant="danger" :disabled="deleting" @click="confirmDeleteAccount(hide)">
           {{ deleting ? 'Deleting…' : 'Delete' }}
         </BButton>

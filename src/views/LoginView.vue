@@ -34,22 +34,10 @@ async function submit() {
   <AuthLayout title="Please sign in">
     <BForm @submit.prevent="submit">
       <BFormGroup label="Email address" label-for="login-email" class="mb-3">
-        <BFormInput
-          id="login-email"
-          v-model="email"
-          type="email"
-          required
-          autocomplete="email"
-        />
+        <BFormInput id="login-email" v-model="email" type="email" required autocomplete="email" />
       </BFormGroup>
       <BFormGroup label="Password" label-for="login-password" class="mb-3">
-        <BFormInput
-          id="login-password"
-          v-model="password"
-          type="password"
-          required
-          autocomplete="current-password"
-        />
+        <BFormInput id="login-password" v-model="password" type="password" required autocomplete="current-password" />
       </BFormGroup>
       <ErrorAlert v-model="error" class="mb-3" />
       <BButton type="submit" variant="primary" class="w-100" :disabled="loading">
