@@ -84,7 +84,13 @@ describe('StatementRemaining', () => {
     expect(wrapper.attributes('title')).toContain('Statement $450.00')
   })
 
-  it('shows a dash without a statement', () => {
+  it('shows only a dash, with no empty badge wrapper, without a statement', () => {
+    const wrapper = mount(StatementRemaining, { props: { account: account() } })
+    expect(wrapper.text()).toBe('—')
+    expect(wrapper.find('.statement-badges').exists()).toBe(false)
+  })
+
+  it('shows a dash and "New statement" without a statement', () => {
     const wrapper = mount(StatementRemaining, { props: { account: account({ statementMissing: true }) } })
     expect(wrapper.text()).toBe('— New statement')
   })
