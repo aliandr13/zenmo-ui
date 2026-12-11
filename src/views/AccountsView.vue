@@ -582,7 +582,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                     />
                   </td>
                   <td>{{ utilizationCell(creditUtilization(a)) }}</td>
-                  <td :title="statementHint(a)">{{ remainingCell(a) }}</td>
+                  <td class="text-end" :title="statementHint(a)">{{ remainingCell(a) }}</td>
                   <td class="text-start" :title="statementHint(a)"><StatementStatusBadges :account="a" /></td>
                   <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
                   <td :class="closingUrgencyClass(a)" :title="closingDaysLeft(a)">{{ closingCell(a, isNarrowViewport) }}</td>
@@ -600,7 +600,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                     />
                   </td>
                   <td>{{ utilizationCell(creditUtilizationTotal) }}</td>
-                  <td>{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
+                  <td class="text-end">{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
                   <td></td>
                   <td></td>
                   <td></td>
