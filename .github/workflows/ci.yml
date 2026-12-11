@@ -1,4 +1,4 @@
-# Run the component tests and the type-checked production build on pull requests and on pushes to main.
+# Run the linter, the format check, the component tests and the type-checked production build on pull requests and on pushes to main.
 
 name: CI
 
@@ -27,5 +27,7 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
       - run: npm test
       - run: npm run build

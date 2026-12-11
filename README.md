@@ -35,6 +35,20 @@ npm run build
 npm run preview   # preview production build
 ```
 
+## Test, lint and format
+
+```bash
+npm test               # component tests (Vitest)
+npm run lint           # ESLint (eslint.config.ts); npm run lint:fix fixes what it can
+npm run format         # Prettier rewrites the files (.prettierrc.json)
+npm run format:check   # Prettier check only, as in CI
+```
+
+CI runs `lint`, `format:check`, `test` and `build` on pull requests and `main`. ESLint uses the recommended presets
+(`eslint-plugin-vue` `flat/recommended`, `@vue/eslint-config-typescript`, `@vitest/eslint-plugin` for specs) and leaves
+formatting to Prettier. Commits that only reformat are listed in `.git-blame-ignore-revs`; to skip them in local
+`git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+
 ## Versioning
 
 The app version is `version` in `package.json`. Vite injects it at build time as `__APP_VERSION__` (`define` in
