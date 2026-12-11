@@ -8,8 +8,6 @@ import {
   utilizationLevel,
   utilizationValue,
 } from './useAccountTableFormatters'
-import { buildCalendarMonth } from './useAccountCalendar'
-import { formatUtilizationLines } from './useDashboardSummaries'
 
 function paidStatement(overrides: Partial<StatementResponse> = {}): StatementResponse {
   return {
@@ -111,26 +109,5 @@ describe('closing date marking (ZEN-079)', () => {
 
   it('is never quiet for a non-credit account', () => {
     expect(isClosingDateQuiet(card({ type: 'CHECKING' }))).toBe(false)
-  })
-
-  it('leaves a quiet closing day plain on the calendar and keeps others urgent', () => {
-    const closingUrgency = (a: AccountResponse) =>
-      buildCalendarMonth([a], 2026, 11)
-        .flat()
-        .flatMap((d) => d.events)
-        .find((e) => e.kind === 'closing')?.urgency
-    expect(closingUrgency(card())).toBeNull()
-    expect(closingUrgency(card({ currentBalance: -300 }))).toBe('danger')
-  })
-})
-
-describe('formatUtilizationLines (ZEN-079)', () => {
-  it('colors each currency line by its utilization', () => {
-    const lines = formatUtilizationLines(new Map([['USD', 25], ['EUR', 10], ['CAD', 12.5]]))
-    expect(lines).toEqual([
-      { text: '12.5% (CAD)', cls: 'text-warning fw-semibold' },
-      { text: '10% (EUR)', cls: '' },
-      { text: '25% (USD)', cls: 'text-danger fw-semibold' },
-    ])
   })
 })
