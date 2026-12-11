@@ -16,6 +16,8 @@ import {
   formatMoney,
   paymentDueUrgencyClass,
   pendingAmount,
+  remainingCell,
+  statementHint,
   statementRemaining,
   utilizationCell,
   utilizationValue,
@@ -23,7 +25,7 @@ import {
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
-import StatementRemaining from '@/components/StatementRemaining.vue'
+import StatementStatusBadges from '@/components/StatementStatusBadges.vue'
 import AccountCalendarCard from '@/components/AccountCalendarCard.vue'
 import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal, BSpinner } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -524,6 +526,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   </th>
                   <th
                     scope="col"
+                    colspan="2"
                     :aria-sort="ariaSortFor(creditSort.key, 'remaining', creditSort.dir)"
                     title="Left to pay on the latest statement"
                   >
@@ -579,7 +582,8 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                     />
                   </td>
                   <td>{{ utilizationCell(creditUtilization(a)) }}</td>
-                  <td><StatementRemaining :account="a" /></td>
+                  <td class="text-end" :title="statementHint(a)">{{ remainingCell(a) }}</td>
+                  <td class="text-start" :title="statementHint(a)"><StatementStatusBadges :account="a" /></td>
                   <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
                   <td :class="closingUrgencyClass(a)" :title="closingDaysLeft(a)">{{ closingCell(a, isNarrowViewport) }}</td>
                 </tr>
@@ -596,7 +600,8 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                     />
                   </td>
                   <td>{{ utilizationCell(creditUtilizationTotal) }}</td>
-                  <td>{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
+                  <td class="text-end">{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
+                  <td></td>
                   <td></td>
                   <td></td>
                 </tr>

@@ -1,40 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AccountResponse } from '@/types/api'
-import {
-  formatMoney,
-  statementHint,
-  statementStatusLabel,
-  statementStatusVariant,
-} from '@/composables/useAccountTableFormatters'
+import StatementStatusBadges from '@/components/StatementStatusBadges.vue'
+import { remainingCell, statementHint } from '@/composables/useAccountTableFormatters'
 
 /**
- * What is left to pay on a credit card's latest statement (ZEN-063): a green "Paid" badge, or the amount with its
- * status badge ("Partially paid", "Due", or "Overdue" once the due date has passed). A "New statement" badge marks a
- * closed period that has no statement yet. The tooltip names the statement (balance, closing and due dates, paid so
+ * What is left to pay on a credit card's latest statement (ZEN-063) in one line, for the account summary card: the
+ * amount ($0.00 once paid, "—" without a statement) followed by its status badges. The Accounts table shows the same
+ * two parts in separate columns (ZEN-078). The tooltip names the statement (balance, closing and due dates, paid so
  * far).
  */
 const props = defineProps<{ account: AccountResponse }>()
 
-const statement = computed(() => (props.account.type === 'CREDIT' ? props.account.lastStatement : null))
 const hint = computed(() => statementHint(props.account))
 </script>
 
 <template>
   <span class="statement-remaining" :title="hint">
-    <template v-if="statement">
-      <span v-if="statement.status === 'PAID'" class="badge text-bg-success">Paid</span>
-      <template v-else>
-        {{ formatMoney(statement.remaining, account.currency) }}
-        <span
-          class="badge ms-1"
-          :class="`text-bg-${statementStatusVariant(statement.status)}`"
-          >{{ statementStatusLabel(statement.status) }}</span
-        >
-      </template>
-    </template>
-    <template v-else>—</template>
-    <span v-if="account.statementMissing" class="badge text-bg-warning ms-1">New statement</span>
+    {{ remainingCell(account) }}
+    <StatementStatusBadges :account="account" class="ms-1" />
   </span>
 </template>
 
