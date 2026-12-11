@@ -4,7 +4,9 @@ import {
   closingUrgencyClass,
   isClosingDateQuiet,
   utilizationClass,
+  utilizationCell,
   utilizationLevel,
+  utilizationValue,
 } from './useAccountTableFormatters'
 import { buildCalendarMonth } from './useAccountCalendar'
 import { formatUtilizationLines } from './useDashboardSummaries'
@@ -66,6 +68,16 @@ describe('utilizationLevel / utilizationClass (ZEN-079)', () => {
     expect(utilizationClass(0.05)).toBe('')
     expect(utilizationClass(0.15)).toBe('text-warning fw-semibold')
     expect(utilizationClass(0.25)).toBe('text-danger fw-semibold')
+  })
+})
+
+describe('utilizationValue', () => {
+  it('shows an overpaid card (balance in credit) as 0%, not negative', () => {
+    expect(utilizationValue(20, 1000)).toBe(0)
+    expect(utilizationCell(utilizationValue(20, 1000))).toBe('0%')
+    expect(utilizationCell(utilizationValue(0, 1000))).toBe('0%')
+    expect(utilizationValue(-250, 1000)).toBe(0.25)
+    expect(utilizationValue(-250, 0)).toBeNull()
   })
 })
 

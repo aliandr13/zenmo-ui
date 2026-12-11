@@ -101,3 +101,19 @@ describe('AccountsView credit table — utilization colors (ZEN-079)', () => {
     expect(total.classes()).toContain('text-warning')
   })
 })
+
+describe('AccountsView credit table — overpaid card', () => {
+  it('shows 0% for a card in credit and leaves it out of the total owed', async () => {
+    listApi.mockResolvedValue([
+      { ...credit('a1', 'AmEx', null), currentBalance: 200 }, // overpaid
+      { ...credit('a2', 'Visa', null), currentBalance: -1000 }, // 20%
+    ])
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    const rows = wrapper.find('table').findAll('tbody tr')
+    const amex = rows.find((tr) => tr.text().includes('AmEx'))!.findAll('td')[3]
+    expect(amex.text()).toBe('0%')
+    // 1000 owed / 10000 limit; the overpaid 200 does not lower it.
+    expect(rows[rows.length - 1].findAll('td')[2].text()).toBe('10%')
+  })
+})

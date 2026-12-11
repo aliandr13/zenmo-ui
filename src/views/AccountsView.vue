@@ -176,8 +176,12 @@ const creditPendingTotal = computed(() => creditAccounts.value.reduce((sum, a) =
 const creditLimitTotal = computed(() =>
   creditAccounts.value.reduce((sum, a) => sum + (Number(a.creditLimit) || 0), 0),
 )
+/** Total utilization: owed on all cards ÷ total limit; an overpaid card counts as 0 owed (like the Dashboard). */
 const creditUtilizationTotal = computed(() =>
-  utilizationValue(creditCurrentBalanceTotal.value, creditLimitTotal.value),
+  utilizationValue(
+    creditAccounts.value.reduce((sum, a) => sum + Math.min(0, Number(a.currentBalance) || 0), 0),
+    creditLimitTotal.value,
+  ),
 )
 /** Left to pay on the latest statements of all cards (ZEN-063). */
 const creditRemainingTotal = computed(() =>

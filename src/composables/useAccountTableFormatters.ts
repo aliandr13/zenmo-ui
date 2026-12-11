@@ -143,12 +143,15 @@ export function limitCell(a: AccountResponse): string {
   return formatMoney(a.creditLimit, a.currency)
 }
 
-/** Utilization as a fraction (0.25 = 25%) of a credit limit; null when there is no usable limit. */
+/**
+ * Utilization as a fraction (0.25 = 25%) of a credit limit; null when there is no usable limit. A card in credit
+ * (overpaid) counts as 0 owed, so it shows 0%, never a negative value (like the Dashboard).
+ */
 export function utilizationValue(currentBalance: number | undefined, creditLimit: number | undefined): number | null {
   const limit = Number(creditLimit)
   if (!Number.isFinite(limit) || limit === 0) return null
   // Credit balances are negative when money is owed (-200 = 200 owed), so owed = -balance.
-  const owed = -(Number(currentBalance) || 0)
+  const owed = Math.max(0, -(Number(currentBalance) || 0))
   return owed / limit
 }
 
