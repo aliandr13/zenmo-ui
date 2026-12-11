@@ -1,0 +1,41 @@
+# Dependabot version updates (aliandr13/zenmo#5), weekly. npm: minor + patch in one grouped PR, majors as
+# separate PRs. github-actions and docker: one grouped PR with all updates, majors included.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # TS 7 is blocked until vue-tsc supports it (ZEN-028)
+      - dependency-name: typescript
+        versions: ['>=7']
+      # Node 22 line (engines, Dockerfile): move the Node major by hand
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    groups:
+      npm-minor-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+    groups:
+      docker:
+        patterns: ['*']
