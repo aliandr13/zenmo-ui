@@ -70,6 +70,14 @@ export function statementRemaining(a: AccountResponse): number | undefined {
 }
 
 /**
+ * Remaining amount of a credit card's latest statement in its currency ($0.00 once paid); "—" without a statement
+ * (ZEN-078).
+ */
+export function remainingCell(a: AccountResponse): string {
+  return formatMoney(statementRemaining(a), a.currency)
+}
+
+/**
  * A `YYYY-MM-DD` date from the API as "Nov 28" (with the year when it isn't this year, "Nov 28, 2025"). Parsed as a
  * local date: `new Date('2026-11-28')` would be UTC midnight, the day before in time zones west of UTC.
  */
