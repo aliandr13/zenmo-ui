@@ -1,6 +1,6 @@
 # Zenmo UI
 
-Vue 3 front-end for [Zenmo](https://github.com/aliandr13/zenmo) — spending and credit card tracking. Uses the Zenmo REST API with JWT authentication.
+Vue 3 front-end for [Zenmo](https://github.com/aliandr13/zenmo-back) — spending and credit card tracking. Uses the Zenmo REST API with JWT authentication.
 
 ## Setup
 
@@ -18,7 +18,7 @@ Requires **Node.js `^22.22.0` or `>=24.11.0`** (see `engines` in `package.json`;
 
 3. **Run the Zenmo backend**
 
-   See the [Zenmo README](https://github.com/aliandr13/zenmo) for database setup and `mvn spring-boot:run`.
+   See the [Zenmo README](https://github.com/aliandr13/zenmo-back) for database setup and `mvn spring-boot:run`.
 
 ## Develop
 
