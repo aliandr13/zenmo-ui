@@ -17,12 +17,9 @@ const newStatement = computed(() => isCredit.value && props.account.statementMis
 
 <template>
   <span v-if="statement || newStatement" class="statement-badges">
-    <span
-      v-if="statement"
-      class="badge"
-      :class="`text-bg-${statementStatusVariant(statement.status)}`"
-      >{{ statementStatusLabel(statement.status) }}</span
-    >
+    <span v-if="statement" class="badge" :class="`text-bg-${statementStatusVariant(statement.status)}`">{{
+      statementStatusLabel(statement.status)
+    }}</span>
     <span v-if="newStatement" class="badge text-bg-warning">New statement</span>
   </span>
 </template>

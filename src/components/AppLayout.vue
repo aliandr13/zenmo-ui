@@ -57,15 +57,9 @@ function setTheme(mode: 'light' | 'dark' | 'system') {
             size="sm"
             class="me-2"
           >
-            <BDropdownItem :active="themeStore.mode === 'light'" @click="setTheme('light')">
-              Light
-            </BDropdownItem>
-            <BDropdownItem :active="themeStore.mode === 'dark'" @click="setTheme('dark')">
-              Dark
-            </BDropdownItem>
-            <BDropdownItem :active="themeStore.mode === 'system'" @click="setTheme('system')">
-              System
-            </BDropdownItem>
+            <BDropdownItem :active="themeStore.mode === 'light'" @click="setTheme('light')"> Light </BDropdownItem>
+            <BDropdownItem :active="themeStore.mode === 'dark'" @click="setTheme('dark')"> Dark </BDropdownItem>
+            <BDropdownItem :active="themeStore.mode === 'system'" @click="setTheme('system')"> System </BDropdownItem>
           </BDropdown>
           <BButton variant="outline-light" size="sm" @click="logout">Logout</BButton>
         </BNavbarNav>

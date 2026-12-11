@@ -132,13 +132,27 @@ function eventClass(urgency: string | null): string {
     <div class="cal-header">
       <button type="button" class="cal-nav" aria-label="Previous month" @click="shiftMonth(-1)">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M10 3 5 8l5 5" />
+          <path
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M10 3 5 8l5 5"
+          />
         </svg>
       </button>
       <h3 id="account-calendar-title" class="cal-title" aria-live="polite">{{ title }}</h3>
       <button type="button" class="cal-nav" aria-label="Next month" @click="shiftMonth(1)">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="m6 3 5 5-5 5" />
+          <path
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="m6 3 5 5-5 5"
+          />
         </svg>
       </button>
     </div>
@@ -175,7 +189,12 @@ function eventClass(urgency: string | null): string {
     </div>
 
     <div class="cal-actions">
-      <button type="button" class="btn btn-sm btn-link text-decoration-none" :disabled="isCurrentMonth" @click="goToToday">
+      <button
+        type="button"
+        class="btn btn-sm btn-link text-decoration-none"
+        :disabled="isCurrentMonth"
+        @click="goToToday"
+      >
         Today
       </button>
     </div>

@@ -35,8 +35,9 @@ export function formatBalanceAbs(value: number | undefined, currency: string): s
 
 function currencyFractionDigits(currency: string): number {
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2
+    return (
+      new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+    )
   } catch {
     return 2
   }
@@ -194,14 +195,7 @@ export function availableCredit(a: AccountResponse): number | null {
   return a.creditLimit + (Number(a.currentBalance) || 0)
 }
 
-function calendarDaysBetweenUtc(
-  y1: number,
-  m1: number,
-  d1: number,
-  y2: number,
-  m2: number,
-  d2: number,
-): number {
+function calendarDaysBetweenUtc(y1: number, m1: number, d1: number, y2: number, m2: number, d2: number): number {
   const ms = Date.UTC(y2, m2, d2) - Date.UTC(y1, m1, d1)
   return Math.round(ms / 86400000)
 }

@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  listTransactions,
-  createTransaction,
-  updateTransaction,
-  deleteTransaction,
-} from '@/api/transactions'
+import { listTransactions, createTransaction, updateTransaction, deleteTransaction } from '@/api/transactions'
 import { createTransfer, updateTransfer, deleteTransfer } from '@/api/transfers'
 import { listAccounts } from '@/api/accounts'
 import { NetworkError } from '@/api/client'
@@ -21,13 +16,7 @@ import {
   formatBalanceAbs,
   sortAccountsForPicker,
 } from '@/composables/useAccountTableFormatters'
-import {
-  BButton,
-  BForm,
-  BFormGroup,
-  BFormInput,
-  BModal,
-} from 'bootstrap-vue-next'
+import { BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 
 /** TRANSFER moves money between two of the user's accounts (ZEN-054); it has no category or merchant. */
@@ -171,9 +160,7 @@ const pendingDeleteId = ref<string | null>(null)
 const pendingDeleteTransferId = ref<string | null>(null)
 
 /** Transactions always use the selected account's currency (the API rejects a mismatch). */
-const formCurrency = computed(
-  () => accounts.value.find((a) => a.id === form.value.accountId)?.currency ?? '',
-)
+const formCurrency = computed(() => accounts.value.find((a) => a.id === form.value.accountId)?.currency ?? '')
 
 const isTransfer = computed(() => form.value.kind === 'TRANSFER')
 
@@ -507,7 +494,9 @@ async function confirmDelete(hide: (trigger?: string) => void) {
 
 <template>
   <div class="transactions-page">
-    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom gap-2">
+    <div
+      class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom gap-2"
+    >
       <h1 class="h2 mb-0">Transactions</h1>
       <BButton variant="primary" @click="openAddForm">Add transaction</BButton>
     </div>
@@ -515,20 +504,12 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     <ErrorAlert v-model="error" class="mb-3" />
     <ErrorAlert v-model="lookupError" variant="warning" class="mb-3" />
 
-    <AccountSummaryCard
-      v-if="selectedAccount"
-      :account="selectedAccount"
-      @statements-changed="refreshAccounts"
-    />
+    <AccountSummaryCard v-if="selectedAccount" :account="selectedAccount" @statements-changed="refreshAccounts" />
 
     <div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3 transactions-toolbar">
       <div class="d-flex flex-wrap align-items-center gap-2">
         <label class="col-form-label fw-semibold mb-0 me-1">Filter:</label>
-        <select
-          v-model="filters.accountId"
-          class="form-select form-select-sm w-auto"
-          aria-label="Filter by account"
-        >
+        <select v-model="filters.accountId" class="form-select form-select-sm w-auto" aria-label="Filter by account">
           <option value="">All accounts</option>
           <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
         </select>
@@ -538,12 +519,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           class="form-control form-control-sm w-auto"
           aria-label="From date"
         />
-        <input
-          v-model="filters.toDate"
-          type="date"
-          class="form-control form-control-sm w-auto"
-          aria-label="To date"
-        />
+        <input v-model="filters.toDate" type="date" class="form-control form-control-sm w-auto" aria-label="To date" />
       </div>
     </div>
 
@@ -590,10 +566,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                   />
                 </td>
                 <td>
-                  <span
-                    class="badge"
-                    :class="t.status === 'POSTED' ? 'text-bg-success' : 'text-bg-warning'"
-                  >
+                  <span class="badge" :class="t.status === 'POSTED' ? 'text-bg-success' : 'text-bg-warning'">
                     {{ t.status }}
                   </span>
                 </td>
@@ -637,16 +610,12 @@ async function confirmDelete(hide: (trigger?: string) => void) {
         </nav>
       </section>
 
-      <section
-        v-if="showForm"
-        id="transaction-form"
-        class="card border mb-4"
-      >
+      <section v-if="showForm" id="transaction-form" class="card border mb-4">
         <div class="card-body">
           <h2 class="h5 card-title">
             {{ editingTransferId ? 'Edit transfer' : editingTxnId ? 'Edit transaction' : 'New transaction' }}
           </h2>
-          <BForm @submit.prevent="submitTxn" class="transaction-form">
+          <BForm class="transaction-form" @submit.prevent="submitTxn">
             <BFormGroup label="Type" class="mb-3">
               <div class="btn-group w-100" role="group" aria-label="Transaction type">
                 <input
@@ -681,8 +650,8 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <label class="btn btn-outline-primary" for="txn-kind-transfer">Transfer</label>
               </div>
               <div v-if="isTransfer" class="form-text">
-                Moves money between your accounts, e.g. paying a credit card from checking. Not counted as an
-                expense or income.
+                Moves money between your accounts, e.g. paying a credit card from checking. Not counted as an expense or
+                income.
               </div>
             </BFormGroup>
             <template v-if="isTransfer">
@@ -736,13 +705,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               </select>
             </BFormGroup>
             <BFormGroup label="Transaction date *" label-for="txn-date" class="mb-3">
-              <input
-                id="txn-date"
-                v-model="form.transactionDate"
-                type="date"
-                required
-                class="form-control"
-              />
+              <input id="txn-date" v-model="form.transactionDate" type="date" required class="form-control" />
             </BFormGroup>
             <BFormGroup
               label="Amount *"
@@ -792,12 +755,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               </div>
               <div class="form-text">Only posted transactions change the account balance.</div>
             </BFormGroup>
-            <BFormGroup
-              v-if="form.status === 'POSTED'"
-              label="Posted date *"
-              label-for="txn-post-date"
-              class="mb-3"
-            >
+            <BFormGroup v-if="form.status === 'POSTED'" label="Posted date *" label-for="txn-post-date" class="mb-3">
               <input
                 id="txn-post-date"
                 v-model="form.postDate"
@@ -858,18 +816,14 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     >
       <p class="mb-0">
         <template v-if="pendingDeleteTransferId">
-          Are you sure you want to delete this transfer? Both sides (on both accounts) are deleted. This action
-          cannot be undone.
+          Are you sure you want to delete this transfer? Both sides (on both accounts) are deleted. This action cannot
+          be undone.
         </template>
-        <template v-else>
-          Are you sure you want to delete this transaction? This action cannot be undone.
-        </template>
+        <template v-else> Are you sure you want to delete this transaction? This action cannot be undone. </template>
       </p>
       <ErrorAlert v-model="deleteError" class="mt-3 mb-0" />
       <template #footer="{ hide }">
-        <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')">
-          Cancel
-        </BButton>
+        <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')"> Cancel </BButton>
         <BButton variant="danger" :disabled="deleting" @click="confirmDelete(hide)">
           {{ deleting ? 'Deleting…' : 'Delete' }}
         </BButton>

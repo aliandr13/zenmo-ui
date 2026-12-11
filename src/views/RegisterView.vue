@@ -36,13 +36,7 @@ async function submit() {
   <AuthLayout title="Create an account">
     <BForm @submit.prevent="submit">
       <BFormGroup label="Email address" label-for="register-email" class="mb-3">
-        <BFormInput
-          id="register-email"
-          v-model="email"
-          type="email"
-          required
-          autocomplete="email"
-        />
+        <BFormInput id="register-email" v-model="email" type="email" required autocomplete="email" />
       </BFormGroup>
       <BFormGroup label="Password (min 8)" label-for="register-password" class="mb-3">
         <BFormInput

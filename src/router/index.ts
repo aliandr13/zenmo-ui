@@ -28,7 +28,7 @@ const router = createRouter({
     },
     {
       path: '/',
-      component: () => import('@/components/Layout.vue'),
+      component: () => import('@/components/AppLayout.vue'),
       meta: { requiresAuth: true },
       children: [
         { path: '', name: 'Dashboard', component: () => import('@/views/DashboardView.vue') },

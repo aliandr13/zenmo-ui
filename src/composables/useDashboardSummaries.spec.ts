@@ -3,7 +3,13 @@ import { formatUtilizationLines } from './useDashboardSummaries'
 
 describe('formatUtilizationLines (ZEN-079)', () => {
   it('colors each currency line by its utilization', () => {
-    const lines = formatUtilizationLines(new Map([['USD', 25], ['EUR', 10], ['CAD', 12.5]]))
+    const lines = formatUtilizationLines(
+      new Map([
+        ['USD', 25],
+        ['EUR', 10],
+        ['CAD', 12.5],
+      ]),
+    )
     expect(lines).toEqual([
       { text: '12.5% (CAD)', cls: 'text-warning fw-semibold' },
       { text: '10% (EUR)', cls: '' },

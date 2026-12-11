@@ -4,9 +4,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 const DEFAULT_QUERY = '(max-width: 575.98px)'
 
 export function useNarrowViewport(mediaQuery = DEFAULT_QUERY) {
-  const matches = ref(
-    typeof window !== 'undefined' && window.matchMedia(mediaQuery).matches,
-  )
+  const matches = ref(typeof window !== 'undefined' && window.matchMedia(mediaQuery).matches)
 
   let mql: MediaQueryList | undefined
   function onChange() {

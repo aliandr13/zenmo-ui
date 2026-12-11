@@ -37,8 +37,7 @@ const title = computed(() => {
 
 <template>
   <span :class="balanceClass(value, currency)" :title="title"
-    >{{ formatBalanceAbs(value, currency) }}<span v-if="signLabel" class="visually-hidden">
-      ({{ signLabel }})</span
-    ></span
+    >{{ formatBalanceAbs(value, currency)
+    }}<span v-if="signLabel" class="visually-hidden"> ({{ signLabel }})</span></span
   >
 </template>

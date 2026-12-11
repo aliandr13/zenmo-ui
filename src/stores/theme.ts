@@ -28,17 +28,17 @@ export function applyInitialTheme(): void {
 }
 
 export const useThemeStore = defineStore('theme', () => {
-  const mode = ref<ThemeMode>((() => {
-    if (typeof window === 'undefined') return 'system'
-    const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null
-    return saved === 'dark' || saved === 'light' || saved === 'system' ? saved : 'system'
-  })())
+  const mode = ref<ThemeMode>(
+    (() => {
+      if (typeof window === 'undefined') return 'system'
+      const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null
+      return saved === 'dark' || saved === 'light' || saved === 'system' ? saved : 'system'
+    })(),
+  )
 
   const systemTheme = ref<'light' | 'dark'>(getSystemTheme())
 
-  const resolvedTheme = computed<'light' | 'dark'>(() =>
-    mode.value === 'system' ? systemTheme.value : mode.value
-  )
+  const resolvedTheme = computed<'light' | 'dark'>(() => (mode.value === 'system' ? systemTheme.value : mode.value))
 
   function setMode(value: ThemeMode) {
     mode.value = value
@@ -46,9 +46,13 @@ export const useThemeStore = defineStore('theme', () => {
     applyTheme(resolvedTheme.value)
   }
 
-  watch(resolvedTheme, (theme) => {
-    applyTheme(theme)
-  }, { immediate: true })
+  watch(
+    resolvedTheme,
+    (theme) => {
+      applyTheme(theme)
+    },
+    { immediate: true },
+  )
 
   if (typeof window !== 'undefined') {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
