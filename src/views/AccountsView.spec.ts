@@ -78,3 +78,42 @@ describe('AccountsView credit table — Remaining (ZEN-078)', () => {
     expect(total.slice(3, 5)).toEqual(['$450.00', ''])
   })
 })
+
+describe('AccountsView credit table — utilization colors (ZEN-079)', () => {
+  it('colors utilization yellow above 10% and red above 20%, the total too', async () => {
+    listApi.mockResolvedValue([
+      { ...credit('a1', 'AmEx', null), currentBalance: -500 }, // 10%
+      { ...credit('a2', 'Visa', null), currentBalance: -600 }, // 12%
+      { ...credit('a3', 'Chase', null), currentBalance: -1100 }, // 22%
+    ])
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    const rows = wrapper.find('table').findAll('tbody tr')
+    // name, balance, pending, utilization, …; rows are sorted by the nearest date, so look them up by name.
+    const cellOf = (name: string) => rows.find((tr) => tr.text().includes(name))!.findAll('td')[3]
+    expect(cellOf('AmEx').text()).toBe('10%')
+    expect(cellOf('AmEx').classes()).not.toContain('text-warning')
+    expect(cellOf('Visa').classes()).toContain('text-warning')
+    expect(cellOf('Chase').classes()).toContain('text-danger')
+    // Total: 2200 / 15000 = 14.7%. "Total" is a <th>, so utilization is the third <td>.
+    const total = rows[rows.length - 1].findAll('td')[2]
+    expect(total.text()).toBe('14.7%')
+    expect(total.classes()).toContain('text-warning')
+  })
+})
+
+describe('AccountsView credit table — overpaid card', () => {
+  it('shows 0% for a card in credit and leaves it out of the total owed', async () => {
+    listApi.mockResolvedValue([
+      { ...credit('a1', 'AmEx', null), currentBalance: 200 }, // overpaid
+      { ...credit('a2', 'Visa', null), currentBalance: -1000 }, // 20%
+    ])
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    const rows = wrapper.find('table').findAll('tbody tr')
+    const amex = rows.find((tr) => tr.text().includes('AmEx'))!.findAll('td')[3]
+    expect(amex.text()).toBe('0%')
+    // 1000 owed / 10000 limit; the overpaid 200 does not lower it.
+    expect(rows[rows.length - 1].findAll('td')[2].text()).toBe('10%')
+  })
+})

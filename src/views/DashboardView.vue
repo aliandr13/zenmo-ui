@@ -206,7 +206,7 @@ onMounted(async () => {
             <div class="card-body">
               <p class="text-muted small text-start mb-3">Owed now (current balance) ÷ credit limit (per currency).</p>
               <ul v-if="utilizationLines.length" class="list-unstyled mt-3 mb-4">
-                <li v-for="(line, i) in utilizationLines" :key="i">{{ line }}</li>
+                <li v-for="(line, i) in utilizationLines" :key="i" :class="line.cls">{{ line.text }}</li>
               </ul>
               <p v-else class="text-muted small mb-0">No credit cards with a limit set.</p>
             </div>

@@ -6,6 +6,7 @@ import {
   daysUntilPaymentDue,
   formatMoney,
   hasStatementBalanceOwed,
+  isClosingDateQuiet,
   statementRemaining,
   type DateUrgency,
 } from '@/composables/useAccountTableFormatters'
@@ -56,7 +57,8 @@ function moreUrgent(a: DateUrgency | null, b: DateUrgency | null): DateUrgency |
 /**
  * Payment due and closing days of credit accounts that fall on each day of the given month. Monthly days are
  * clamped to short months (31 → Feb 28). Urgency follows the account tables: a due date counts only with a
- * statement balance left to pay; past dates are never urgent. The remaining amount is shown on the next due date only.
+ * statement balance left to pay, a closing date only when it is not quiet (`isClosingDateQuiet`); past dates are never
+ * urgent. The remaining amount is shown on the next due date only.
  */
 function eventsByDay(accounts: AccountResponse[], year: number, month: number): Map<number, CalendarEvent[]> {
   const byDay = new Map<number, CalendarEvent[]>()
@@ -89,7 +91,7 @@ function eventsByDay(accounts: AccountResponse[], year: number, month: number): 
         accountId: a.id,
         accountName: a.name,
         kind: 'closing',
-        urgency: dateUrgencyLevel(daysFromToday(new Date(year, month, day))),
+        urgency: isClosingDateQuiet(a) ? null : dateUrgencyLevel(daysFromToday(new Date(year, month, day))),
         label: `${a.name} — closing`,
       })
     }

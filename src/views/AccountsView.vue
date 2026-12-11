@@ -20,6 +20,7 @@ import {
   statementHint,
   statementRemaining,
   utilizationCell,
+  utilizationClass,
   utilizationValue,
   withPendingHint,
 } from '@/composables/useAccountTableFormatters'
@@ -175,8 +176,12 @@ const creditPendingTotal = computed(() => creditAccounts.value.reduce((sum, a) =
 const creditLimitTotal = computed(() =>
   creditAccounts.value.reduce((sum, a) => sum + (Number(a.creditLimit) || 0), 0),
 )
+/** Total utilization: owed on all cards ÷ total limit; an overpaid card counts as 0 owed (like the Dashboard). */
 const creditUtilizationTotal = computed(() =>
-  utilizationValue(creditCurrentBalanceTotal.value, creditLimitTotal.value),
+  utilizationValue(
+    creditAccounts.value.reduce((sum, a) => sum + Math.min(0, Number(a.currentBalance) || 0), 0),
+    creditLimitTotal.value,
+  ),
 )
 /** Left to pay on the latest statements of all cards (ZEN-063). */
 const creditRemainingTotal = computed(() =>
@@ -581,7 +586,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       :hint="withPendingHint(a.currentBalance, a.pendingTotal, a.currency)"
                     />
                   </td>
-                  <td>{{ utilizationCell(creditUtilization(a)) }}</td>
+                  <td :class="utilizationClass(creditUtilization(a))">{{ utilizationCell(creditUtilization(a)) }}</td>
                   <td class="text-end" :title="statementHint(a)">{{ remainingCell(a) }}</td>
                   <td class="text-start" :title="statementHint(a)"><StatementStatusBadges :account="a" /></td>
                   <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
@@ -599,7 +604,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       :hint="withPendingHint(creditCurrentBalanceTotal, creditPendingTotal, creditTotalCurrency)"
                     />
                   </td>
-                  <td>{{ utilizationCell(creditUtilizationTotal) }}</td>
+                  <td :class="utilizationClass(creditUtilizationTotal)">{{ utilizationCell(creditUtilizationTotal) }}</td>
                   <td class="text-end">{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
                   <td></td>
                   <td></td>
