@@ -46,8 +46,7 @@ npm run format:check   # Prettier check only, as in CI
 
 CI runs `lint`, `format:check`, `test` and `build` on pull requests and `main`. ESLint uses the recommended presets
 (`eslint-plugin-vue` `flat/recommended`, `@vue/eslint-config-typescript`, `@vitest/eslint-plugin` for specs) and leaves
-formatting to Prettier. Commits that only reformat are listed in `.git-blame-ignore-revs`; to skip them in local
-`git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+formatting to Prettier.
 
 ## Versioning
 
