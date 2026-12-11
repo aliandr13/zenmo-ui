@@ -2,15 +2,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { listCategories, createCategory, updateCategory, deleteCategory } from '@/api/categories'
 import type { CategoryResponse } from '@/types/api'
-import {
-  BAlert,
-  BButton,
-  BForm,
-  BFormGroup,
-  BFormInput,
-  BFormInvalidFeedback,
-  BModal,
-} from 'bootstrap-vue-next'
+import { BAlert, BButton, BForm, BFormGroup, BFormInput, BFormInvalidFeedback, BModal } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 
 /** Same rule as the backend (`CategoryRequest.COLOR_PATTERN`): `#rgb` or `#rrggbb`. */
@@ -24,7 +16,9 @@ function randomColor(): string {
   const f = (n: number) => {
     const k = (n + h / 30) % 12
     const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))
-    return Math.round(c * 255).toString(16).padStart(2, '0')
+    return Math.round(c * 255)
+      .toString(16)
+      .padStart(2, '0')
   }
   return `#${f(0)}${f(8)}${f(4)}`
 }
@@ -218,7 +212,9 @@ async function confirmDelete(hide: (trigger?: string) => void) {
 
 <template>
   <div class="categories-page">
-    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom gap-2">
+    <div
+      class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom gap-2"
+    >
       <h1 class="h2 mb-0">Categories</h1>
       <BButton variant="primary" @click="openAddForm">Add category</BButton>
     </div>
@@ -252,12 +248,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 @keydown.space.prevent="openEditForm(c)"
               >
                 <td class="color-col">
-                  <span
-                    v-if="c.color"
-                    class="color-swatch"
-                    :style="{ background: c.color }"
-                    :title="c.color"
-                  />
+                  <span v-if="c.color" class="color-swatch" :style="{ background: c.color }" :title="c.color" />
                 </td>
                 <td>{{ c.name }}</td>
               </tr>
@@ -293,18 +284,18 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                   @input="onPickColor"
                 />
               </div>
-              <BFormInvalidFeedback id="category-color-feedback" :class="{ 'd-block': colorState === false }" :state="colorState === false ? false : null">
+              <BFormInvalidFeedback
+                id="category-color-feedback"
+                :class="{ 'd-block': colorState === false }"
+                :state="colorState === false ? false : null"
+              >
                 Use a hex color: #rgb or #rrggbb (e.g. #f00 or #ff0000).
               </BFormInvalidFeedback>
             </BFormGroup>
             <ErrorAlert v-model="formError" class="mb-3" />
             <div class="d-flex justify-content-between align-items-center gap-2">
               <div class="d-flex gap-2">
-                <BButton
-                  type="submit"
-                  variant="primary"
-                  :disabled="submitting || deleting || colorState === false"
-                >
+                <BButton type="submit" variant="primary" :disabled="submitting || deleting || colorState === false">
                   {{ submitting ? 'Saving…' : 'Save' }}
                 </BButton>
                 <BButton
@@ -340,24 +331,15 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       header-text-variant="white"
       header-close-class="btn-close-white"
     >
-      <p class="mb-0">
-        Are you sure you want to delete this category? This action cannot be undone.
-      </p>
-      <BAlert
-        v-if="deleteDescendants.length"
-        :model-value="true"
-        variant="warning"
-        class="mt-3 mb-0"
-      >
+      <p class="mb-0">Are you sure you want to delete this category? This action cannot be undone.</p>
+      <BAlert v-if="deleteDescendants.length" :model-value="true" variant="warning" class="mt-3 mb-0">
         This will also delete {{ deleteDescendants.length }}
         {{ deleteDescendants.length === 1 ? 'subcategory' : 'subcategories' }}:
         <strong>{{ deleteWarningNames }}</strong>. Their transactions will become uncategorized.
       </BAlert>
       <ErrorAlert v-model="deleteError" class="mt-3 mb-0" />
       <template #footer="{ hide }">
-        <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')">
-          Cancel
-        </BButton>
+        <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')"> Cancel </BButton>
         <BButton variant="danger" :disabled="deleting" @click="confirmDelete(hide)">
           {{ deleting ? 'Deleting…' : 'Delete' }}
         </BButton>

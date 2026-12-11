@@ -64,9 +64,9 @@ describe('StatementStatusBadges', () => {
   })
 
   it('shows no badge for a non-credit account', () => {
-    expect(
-      badges(account({ type: 'CHECKING', lastStatement: statement('DUE', 450), statementMissing: true })),
-    ).toEqual([])
+    expect(badges(account({ type: 'CHECKING', lastStatement: statement('DUE', 450), statementMissing: true }))).toEqual(
+      [],
+    )
   })
 })
 

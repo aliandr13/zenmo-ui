@@ -1,4 +1,3 @@
-
 export type AccountType = 'CHECKING' | 'CASH' | 'SAVINGS' | 'CREDIT'
 export type TxnStatus = 'PENDING' | 'POSTED'
 

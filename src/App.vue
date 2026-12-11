@@ -14,7 +14,11 @@ import { BApp } from 'bootstrap-vue-next'
 }
 body {
   margin: 0;
-  font-family: var(--bs-body-font-family), system-ui, -apple-system, sans-serif;
+  font-family:
+    var(--bs-body-font-family),
+    system-ui,
+    -apple-system,
+    sans-serif;
 }
 #app {
   min-height: 100vh;

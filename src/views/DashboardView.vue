@@ -101,7 +101,8 @@ onMounted(async () => {
                     :to="accountTransactionsLink(nearestDue)"
                     class="stretched-link link-body-emphasis text-decoration-none"
                     title="Show transactions"
-                  >{{ nearestDue.name }}</RouterLink>
+                    >{{ nearestDue.name }}</RouterLink
+                  >
                 </h1>
                 <p class="mb-0 mt-2" :class="paymentDueUrgencyClass(nearestDue)">
                   {{ dueCell(nearestDue, isNarrowViewport) }}
@@ -130,7 +131,8 @@ onMounted(async () => {
                     :to="accountTransactionsLink(nearestClosing)"
                     class="stretched-link link-body-emphasis text-decoration-none"
                     title="Show transactions"
-                  >{{ nearestClosing.name }}</RouterLink>
+                    >{{ nearestClosing.name }}</RouterLink
+                  >
                 </h1>
                 <p class="mb-0 mt-2" :class="closingUrgencyClass(nearestClosing) || 'text-muted'">
                   {{ closingCell(nearestClosing, isNarrowViewport) }}
@@ -170,9 +172,7 @@ onMounted(async () => {
               <h4 class="my-0 fw-normal">Credit (due now)</h4>
             </div>
             <div class="card-body">
-              <p class="text-muted small text-start mb-3">
-                Left to pay on the latest statements of your credit cards.
-              </p>
+              <p class="text-muted small text-start mb-3">Left to pay on the latest statements of your credit cards.</p>
               <ul v-if="creditRemainingLines.length" class="list-unstyled mt-3 mb-4">
                 <li v-for="(line, i) in creditRemainingLines" :key="i">{{ line }}</li>
               </ul>
@@ -222,9 +222,7 @@ onMounted(async () => {
               <h1 class="card-title pricing-card-title">{{ accounts.length }}</h1>
               <p class="text-muted small mb-3">Total linked accounts</p>
               <ul class="list-unstyled mt-3 mb-4 text-start">
-                <li v-for="b in overviewBadges" :key="b.type">
-                  {{ b.label }}: {{ b.count }}
-                </li>
+                <li v-for="b in overviewBadges" :key="b.type">{{ b.label }}: {{ b.count }}</li>
               </ul>
             </div>
           </div>
@@ -234,9 +232,7 @@ onMounted(async () => {
       <div class="row justify-content-center mb-4">
         <div class="col-12 col-md-8 col-lg-6">
           <div class="d-grid gap-2 d-sm-flex justify-content-sm-center">
-            <RouterLink to="/accounts" class="w-100 btn btn-lg btn-outline-primary">
-              View all accounts
-            </RouterLink>
+            <RouterLink to="/accounts" class="w-100 btn btn-lg btn-outline-primary"> View all accounts </RouterLink>
             <RouterLink to="/transactions" class="w-100 btn btn-lg btn-outline-secondary">
               View transactions
             </RouterLink>

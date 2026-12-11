@@ -26,7 +26,10 @@ function pickNearestByDays(
 
 /** CREDIT account with the soonest next statement closing day. */
 export function nearestClosingAccount(accounts: AccountResponse[]): AccountResponse | null {
-  return pickNearestByDays(accounts.filter((a) => a.type === 'CREDIT'), daysUntilClosingDay)
+  return pickNearestByDays(
+    accounts.filter((a) => a.type === 'CREDIT'),
+    daysUntilClosingDay,
+  )
 }
 
 /** CREDIT account with payment due day set and the soonest next due date. */
@@ -104,9 +107,7 @@ export function creditUtilizationPercentByCurrency(accounts: AccountResponse[]):
 
 /** Per-currency totals as `{ currency, total }`, sorted by currency code (for signed/colored display). */
 export function currencyTotalEntries(totals: Map<string, number>): { currency: string; total: number }[] {
-  return [...totals.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([currency, total]) => ({ currency, total }))
+  return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) => ({ currency, total }))
 }
 
 export function formatCurrencyTotals(totals: Map<string, number>): string[] {
