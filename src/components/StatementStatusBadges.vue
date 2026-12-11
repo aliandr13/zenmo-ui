@@ -10,7 +10,8 @@ import { statementStatusLabel, statementStatusVariant } from '@/composables/useA
  */
 const props = defineProps<{ account: AccountResponse }>()
 
-const statement = computed(() => (props.account.type === 'CREDIT' ? props.account.lastStatement : null))
+const isCredit = computed(() => props.account.type === 'CREDIT')
+const statement = computed(() => (isCredit.value ? props.account.lastStatement : null))
 </script>
 
 <template>
@@ -21,7 +22,7 @@ const statement = computed(() => (props.account.type === 'CREDIT' ? props.accoun
       :class="`text-bg-${statementStatusVariant(statement.status)}`"
       >{{ statementStatusLabel(statement.status) }}</span
     >
-    <span v-if="account.statementMissing" class="badge text-bg-warning">New statement</span>
+    <span v-if="isCredit && account.statementMissing" class="badge text-bg-warning">New statement</span>
   </span>
 </template>
 
