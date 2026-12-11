@@ -790,7 +790,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
       >
         <div class="card-body">
           <h2 class="h5 card-title">{{ editingAccountId ? 'Edit account' : 'New account' }}</h2>
-          <BForm @submit.prevent="submitAccount" class="account-form">
+          <BForm class="account-form" @submit.prevent="submitAccount">
             <p v-if="refreshing" class="text-muted small mb-3" role="status">
               <BSpinner small class="me-1" /> Loading latest values…
             </p>

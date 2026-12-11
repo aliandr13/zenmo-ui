@@ -646,7 +646,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           <h2 class="h5 card-title">
             {{ editingTransferId ? 'Edit transfer' : editingTxnId ? 'Edit transaction' : 'New transaction' }}
           </h2>
-          <BForm @submit.prevent="submitTxn" class="transaction-form">
+          <BForm class="transaction-form" @submit.prevent="submitTxn">
             <BFormGroup label="Type" class="mb-3">
               <div class="btn-group w-100" role="group" aria-label="Transaction type">
                 <input

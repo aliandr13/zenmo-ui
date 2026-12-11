@@ -270,7 +270,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
       <section v-if="showForm" id="category-form" class="card border mb-4">
         <div class="card-body">
           <h2 class="h5 card-title">{{ editingCategoryId ? 'Edit category' : 'New category' }}</h2>
-          <BForm @submit.prevent="submitCategory" class="category-form">
+          <BForm class="category-form" @submit.prevent="submitCategory">
             <BFormGroup label="Name *" label-for="category-name" class="mb-3">
               <BFormInput id="category-name" v-model="form.name" required />
             </BFormGroup>
