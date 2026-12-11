@@ -20,6 +20,7 @@ import {
   statementHint,
   statementRemaining,
   utilizationCell,
+  utilizationClass,
   utilizationValue,
   withPendingHint,
 } from '@/composables/useAccountTableFormatters'
@@ -581,7 +582,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       :hint="withPendingHint(a.currentBalance, a.pendingTotal, a.currency)"
                     />
                   </td>
-                  <td>{{ utilizationCell(creditUtilization(a)) }}</td>
+                  <td :class="utilizationClass(creditUtilization(a))">{{ utilizationCell(creditUtilization(a)) }}</td>
                   <td class="text-end" :title="statementHint(a)">{{ remainingCell(a) }}</td>
                   <td class="text-start" :title="statementHint(a)"><StatementStatusBadges :account="a" /></td>
                   <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
@@ -599,7 +600,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       :hint="withPendingHint(creditCurrentBalanceTotal, creditPendingTotal, creditTotalCurrency)"
                     />
                   </td>
-                  <td>{{ utilizationCell(creditUtilizationTotal) }}</td>
+                  <td :class="utilizationClass(creditUtilizationTotal)">{{ utilizationCell(creditUtilizationTotal) }}</td>
                   <td class="text-end">{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
                   <td></td>
                   <td></td>

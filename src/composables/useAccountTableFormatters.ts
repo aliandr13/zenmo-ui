@@ -166,6 +166,25 @@ export function utilizationCell(value: number | null): string {
   }).format(value)
 }
 
+/**
+ * Urgency of a credit utilization (fraction, 0.25 = 25%): 'danger' (red) above 20%, 'warning' (yellow) above 10%, null
+ * otherwise or when unknown (ZEN-079). Single source of the thresholds. Compared as displayed (rounded to 0.1%, like
+ * `utilizationCell`), so a value shown as "10%" is never yellow.
+ */
+export function utilizationLevel(value: number | null | undefined): DateUrgency | null {
+  if (value == null || !Number.isFinite(value)) return null
+  const permille = Math.round(value * 1000)
+  if (permille > 200) return 'danger'
+  if (permille > 100) return 'warning'
+  return null
+}
+
+/** Bootstrap text classes for a utilization: red above 20%, yellow above 10%, none otherwise. */
+export function utilizationClass(value: number | null | undefined): string {
+  const level = utilizationLevel(value)
+  return level ? `text-${level} fw-semibold` : ''
+}
+
 /** Credit still available: limit minus what is owed (balance is negative when owed); null if not credit/no limit. */
 export function availableCredit(a: AccountResponse): number | null {
   if (a.type !== 'CREDIT' || a.creditLimit == null) return null
@@ -317,9 +336,25 @@ export function paymentDueUrgencyClass(a: AccountResponse): string {
   return dateUrgencyClass(nextDayOfMonthInfo(a.paymentDueDay).days)
 }
 
-/** Bootstrap text classes when the statement closing day is soon (same thresholds as payment due). */
+/**
+ * True when a coming closing date needs no attention (ZEN-079): the card's utilization is low (≤ 10%, see
+ * `utilizationLevel`) and its latest statement is paid (entered, not missing, nothing left to pay). A card without a
+ * limit or without any statement is never quiet.
+ */
+export function isClosingDateQuiet(a: AccountResponse): boolean {
+  if (a.type !== 'CREDIT' || !a.lastStatement || a.statementMissing) return false
+  const utilization = creditUtilization(a)
+  if (utilization == null || !Number.isFinite(utilization) || utilizationLevel(utilization) != null) return false
+  return !hasStatementBalanceOwed(a)
+}
+
+/**
+ * Bootstrap text classes when the statement closing day is soon (same thresholds as payment due); none when the
+ * closing date is quiet (`isClosingDateQuiet`).
+ */
 export function closingUrgencyClass(a: AccountResponse): string {
   if (a.type !== 'CREDIT' || a.closingDay == null) return ''
+  if (isClosingDateQuiet(a)) return ''
   return dateUrgencyClass(nextDayOfMonthInfo(a.closingDay).days)
 }
 

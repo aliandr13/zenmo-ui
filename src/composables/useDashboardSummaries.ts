@@ -4,6 +4,7 @@ import {
   daysUntilPaymentDue,
   formatMoney,
   statementRemaining,
+  utilizationClass,
 } from '@/composables/useAccountTableFormatters'
 
 function pickNearestByDays(
@@ -112,10 +113,17 @@ export function formatCurrencyTotals(totals: Map<string, number>): string[] {
   return currencyTotalEntries(totals).map(({ currency, total }) => formatMoney(total, currency))
 }
 
-export function formatUtilizationLines(util: Map<string, number>): string[] {
-  const lines: string[] = []
+/** One utilization line of the Dashboard, e.g. "12.5% (USD)", with its color class (ZEN-079). */
+export interface UtilizationLine {
+  text: string
+  cls: string
+}
+
+/** Utilization lines sorted by currency code, colored by `utilizationClass` (yellow above 10%, red above 20%). */
+export function formatUtilizationLines(util: Map<string, number>): UtilizationLine[] {
+  const lines: UtilizationLine[] = []
   for (const [currency, pct] of [...util.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    lines.push(`${pct}% (${currency})`)
+    lines.push({ text: `${pct}% (${currency})`, cls: utilizationClass(pct / 100) })
   }
   return lines
 }

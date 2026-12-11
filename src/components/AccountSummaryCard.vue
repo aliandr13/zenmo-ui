@@ -18,6 +18,7 @@ import {
   paymentDueUrgencyClass,
   typeLabel,
   utilizationCell,
+  utilizationClass,
 } from '@/composables/useAccountTableFormatters'
 
 /**
@@ -83,7 +84,7 @@ const available = computed(() => availableCredit(props.account))
           </div>
           <div class="col">
             <dt>Utilization</dt>
-            <dd>{{ utilizationCell(creditUtilization(account)) }}</dd>
+            <dd :class="utilizationClass(creditUtilization(account))">{{ utilizationCell(creditUtilization(account)) }}</dd>
           </div>
           <div class="col">
             <dt>Payment due</dt>
