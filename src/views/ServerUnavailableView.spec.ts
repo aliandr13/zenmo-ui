@@ -1,20 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { NetworkError } from '@/api/client'
 import ServerUnavailableView from './ServerUnavailableView.vue'
 import { unavailableMessage } from './unavailableReason'
 
 const replace = vi.fn()
+const push = vi.fn()
+const logout = vi.fn()
 let query: Record<string, string> = {}
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query }),
-  useRouter: () => ({ replace }),
+  useRouter: () => ({ replace, push }),
 }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ logout }) }))
 
 function mountAt(q: Record<string, string>) {
   query = q
-  return mount(ServerUnavailableView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  return mount(ServerUnavailableView)
 }
 
 describe('ServerUnavailableView (ZEN-060)', () => {
@@ -26,12 +29,24 @@ describe('ServerUnavailableView (ZEN-060)', () => {
     expect(replace).toHaveBeenCalledWith('/accounts?x=1')
   })
 
-  it('keeps the redirect on the login link', () => {
+  it('Log out revokes the session, then opens Login with the redirect', async () => {
+    const order: string[] = []
+    logout.mockImplementation(async () => void order.push('logout'))
+    push.mockImplementation(async () => void order.push('push'))
     const wrapper = mountAt({ redirect: '/accounts' })
-    expect(wrapper.findComponent(RouterLinkStub).props('to')).toEqual({
-      name: 'Login',
-      query: { redirect: '/accounts' },
-    })
+    await wrapper.find('[data-test="logout"]').trigger('click')
+    await flushPromises()
+    expect(order).toEqual(['logout', 'push'])
+    expect(push).toHaveBeenCalledWith({ name: 'Login', query: { redirect: '/accounts' } })
+  })
+
+  it('Log out still opens Login when the revoke fails', async () => {
+    logout.mockRejectedValue(new Error('offline'))
+    push.mockResolvedValue(undefined)
+    const wrapper = mountAt({ redirect: '/accounts' })
+    await wrapper.find('[data-test="logout"]').trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith({ name: 'Login', query: { redirect: '/accounts' } })
   })
 
   it('ignores a redirect to another site', async () => {

@@ -2,16 +2,19 @@
 /**
  * Shown when a page reload could not restore the session because the API is unreachable or failed. The session may
  * still be valid, so the user is not logged out: Retry navigates to the original page again, which re-runs the
- * router guard (back here if the API is still down).
+ * router guard (back here if the API is still down). Log out revokes the session (best effort, like iOS) and opens
+ * Login.
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BButton, BSpinner } from 'bootstrap-vue-next'
 import AuthLayout from '@/components/AuthLayout.vue'
+import { useAuthStore } from '@/stores/auth'
 import { unavailableMessage } from './unavailableReason'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 
 /** Only same-app paths: a crafted `?redirect=https://…` must not send the user to another site. */
 const redirect = computed(() => {
@@ -31,19 +34,44 @@ async function retry() {
     retrying.value = false
   }
 }
+
+const loggingOut = ref(false)
+
+/**
+ * Awaited, not fired and forgotten: a late logout response clears the refresh cookie, which would drop the session of
+ * a login made in the meantime. With the API down it fails fast, and `logout()` ignores that.
+ */
+async function logOut() {
+  loggingOut.value = true
+  try {
+    await auth.logout()
+  } catch {
+    /* best effort: the local session is cleared either way; the cookie expires on its own */
+  } finally {
+    loggingOut.value = false
+  }
+  await router.push({ name: 'Login', query: { redirect: redirect.value } })
+}
 </script>
 
 <template>
   <AuthLayout title="Can't connect">
     <p class="text-center text-body-secondary" data-test="message">{{ message }}</p>
-    <BButton variant="primary" class="w-100" :disabled="retrying" data-test="retry" @click="retry">
+    <BButton variant="primary" class="w-100" :disabled="retrying || loggingOut" data-test="retry" @click="retry">
       <BSpinner v-if="retrying" small class="me-1" />
       {{ retrying ? 'Retrying…' : 'Retry' }}
     </BButton>
     <template #footer>
-      <router-link :to="{ name: 'Login', query: { redirect } }" class="link-secondary" data-test="login">
-        Log in again
-      </router-link>
+      <BButton
+        variant="link"
+        size="sm"
+        class="link-secondary"
+        :disabled="loggingOut"
+        data-test="logout"
+        @click="logOut"
+      >
+        {{ loggingOut ? 'Logging out…' : 'Log out' }}
+      </BButton>
     </template>
   </AuthLayout>
 </template>
