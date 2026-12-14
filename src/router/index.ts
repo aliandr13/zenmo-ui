@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { getAccessToken, setAuthFailureHandler } from '@/api/client'
+import { AuthExpiredError, NetworkError, getAccessToken, setAuthFailureHandler } from '@/api/client'
+import type { UnavailableReason } from '@/composables/unavailableReason'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -27,6 +28,13 @@ const router = createRouter({
       meta: { public: true },
     },
     {
+      // A page reload could not restore the session because the API is unreachable or failed (not logged out).
+      path: '/unavailable',
+      name: 'Unavailable',
+      component: () => import('@/views/ServerUnavailableView.vue'),
+      meta: { public: true },
+    },
+    {
       path: '/',
       component: () => import('@/components/AppLayout.vue'),
       meta: { requiresAuth: true },
@@ -42,8 +50,14 @@ const router = createRouter({
   ],
 })
 
-/** True while the guard below awaits the API; it then handles a failed session itself. */
+/**
+ * True while the guard below awaits the API; it then handles a failed session itself. Both flags are global: any
+ * request that hits an expired session while the guard is pending sets the next one, not only the guard's own. That
+ * is still right, since the session (one refresh cookie) really ended.
+ */
 let guardPending = false
+/** Set by the auth-failure handler while the guard is pending: a request ended the session, so go to login. */
+let sessionEndedInGuard = false
 
 router.beforeEach(async (to) => {
   if (to.meta.public || !to.meta.requiresAuth) return true
@@ -51,6 +65,7 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore()
   const toLogin = { name: 'Login', query: { redirect: to.fullPath } }
   guardPending = true
+  sessionEndedInGuard = false
   try {
     // No access token in memory (first load / page reload): try the HttpOnly refresh cookie.
     if (!getAccessToken()) {
@@ -58,8 +73,17 @@ router.beforeEach(async (to) => {
     }
     if (!auth.user) await auth.fetchUser()
     return true
-  } catch {
-    return toLogin
+  } catch (e) {
+    // Only a rejected refresh token ends the session. Anything else (API down, proxy 502, a 500) may leave it
+    // valid: show Retry, which re-runs this guard for the same page.
+    // A request that hit an expired session (e.g. fetchUser, or another request meanwhile) fails with a plain error
+    // after the handler ran.
+    if (e instanceof AuthExpiredError || sessionEndedInGuard) return toLogin
+    // Only a fixed code goes into the URL: the page shows a fixed text for it, never a server response or a message
+    // from a crafted link. The detail stays in the console.
+    const reason: UnavailableReason = e instanceof NetworkError ? 'network' : 'server'
+    if (reason === 'server') console.error('Session restore failed', e)
+    return { name: 'Unavailable', query: { redirect: to.fullPath, reason } }
   } finally {
     guardPending = false
   }
@@ -68,9 +92,13 @@ router.beforeEach(async (to) => {
 // A request failed because the session could not be refreshed: drop local state and go to login.
 setAuthFailureHandler(() => {
   useAuthStore().sessionExpired()
-  // The guard's own request failed: it redirects to login with the target page. Pushing here would
-  // cancel that navigation and replace the redirect with the previous route (on reload: "/").
-  if (guardPending) return
+  // The session ended while the guard is pending (its own request or any other): the guard redirects to login with
+  // the target page. Pushing here would cancel that navigation and replace the redirect with the previous route
+  // (on reload: "/").
+  if (guardPending) {
+    sessionEndedInGuard = true
+    return
+  }
   const current = router.currentRoute.value
   if (!current.meta.public) {
     router.push({ name: 'Login', query: { redirect: current.fullPath } })
