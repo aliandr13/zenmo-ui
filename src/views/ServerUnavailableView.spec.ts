@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { NetworkError } from '@/api/client'
 import ServerUnavailableView from './ServerUnavailableView.vue'
@@ -20,7 +20,23 @@ function mountAt(q: Record<string, string>) {
   return mount(ServerUnavailableView)
 }
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('ServerUnavailableView (ZEN-060)', () => {
+  it('shows when a Retry ended back on this page', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 14, 10, 46))
+    replace.mockResolvedValue(undefined)
+    const wrapper = mountAt({ redirect: '/accounts' })
+    expect(wrapper.find('[data-test="retry-status"]').text()).toBe('')
+    await wrapper.find('[data-test="retry"]').trigger('click')
+    await flushPromises()
+    const time = new Date(2026, 11, 14, 10, 46).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    expect(wrapper.find('[data-test="retry-status"]').text()).toBe(`Still can't connect (tried at ${time}).`)
+  })
+
   it('Retry navigates to the original page again', async () => {
     replace.mockResolvedValue(undefined)
     const wrapper = mountAt({ redirect: '/accounts?x=1' })

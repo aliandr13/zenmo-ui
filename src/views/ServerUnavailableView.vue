@@ -25,11 +25,19 @@ const redirect = computed(() => {
 const message = computed(() => unavailableMessage(route.query.reason))
 
 const retrying = ref(false)
+/** When the last Retry ended back on this page (shown, so a failed Retry visibly did something). */
+const failedRetryAt = ref<Date | null>(null)
+const failedRetryTime = computed(() =>
+  failedRetryAt.value?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+)
 
 async function retry() {
   retrying.value = true
   try {
+    // Still down: the guard sends us back to this same URL, a duplicate navigation that resolves quietly. Succeeded:
+    // this page is gone, so setting the time is harmless.
     await router.replace(redirect.value)
+    failedRetryAt.value = new Date()
   } finally {
     retrying.value = false
   }
@@ -57,6 +65,9 @@ async function logOut() {
 <template>
   <AuthLayout title="Can't connect">
     <p class="text-center text-body-secondary" data-test="message">{{ message }}</p>
+    <p class="text-center small text-body-secondary" aria-live="polite" data-test="retry-status">
+      <template v-if="failedRetryTime">Still can't connect (tried at {{ failedRetryTime }}).</template>
+    </p>
     <BButton variant="primary" class="w-100" :disabled="retrying || loggingOut" data-test="retry" @click="retry">
       <BSpinner v-if="retrying" small class="me-1" />
       {{ retrying ? 'Retrying…' : 'Retry' }}
