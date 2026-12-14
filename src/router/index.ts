@@ -50,9 +50,13 @@ const router = createRouter({
   ],
 })
 
-/** True while the guard below awaits the API; it then handles a failed session itself. */
+/**
+ * True while the guard below awaits the API; it then handles a failed session itself. Both flags are global: any
+ * request that hits an expired session while the guard is pending sets the next one, not only the guard's own. That
+ * is still right, since the session (one refresh cookie) really ended.
+ */
 let guardPending = false
-/** Set by the auth-failure handler while the guard is pending: the guard's request ended the session. */
+/** Set by the auth-failure handler while the guard is pending: a request ended the session, so go to login. */
 let sessionEndedInGuard = false
 
 router.beforeEach(async (to) => {
@@ -72,7 +76,8 @@ router.beforeEach(async (to) => {
   } catch (e) {
     // Only a rejected refresh token ends the session. Anything else (API down, proxy 502, a 500) may leave it
     // valid: show Retry, which re-runs this guard for the same page.
-    // A request that hit an expired session (e.g. fetchUser) fails with a plain error after the handler ran.
+    // A request that hit an expired session (e.g. fetchUser, or another request meanwhile) fails with a plain error
+    // after the handler ran.
     if (e instanceof AuthExpiredError || sessionEndedInGuard) return toLogin
     // Only a fixed code goes into the URL: the page shows a fixed text for it, never a server response or a message
     // from a crafted link. The detail stays in the console.
@@ -87,8 +92,9 @@ router.beforeEach(async (to) => {
 // A request failed because the session could not be refreshed: drop local state and go to login.
 setAuthFailureHandler(() => {
   useAuthStore().sessionExpired()
-  // The guard's own request failed: it redirects to login with the target page. Pushing here would
-  // cancel that navigation and replace the redirect with the previous route (on reload: "/").
+  // The session ended while the guard is pending (its own request or any other): the guard redirects to login with
+  // the target page. Pushing here would cancel that navigation and replace the redirect with the previous route
+  // (on reload: "/").
   if (guardPending) {
     sessionEndedInGuard = true
     return
