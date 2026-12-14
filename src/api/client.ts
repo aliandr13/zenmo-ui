@@ -78,8 +78,15 @@ export function setAuthFailureHandler(handler: () => void) {
 }
 
 async function doRefresh(): Promise<string> {
-  // Network errors propagate as-is (TypeError): the session may still be valid, so keep it.
-  const res = await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', credentials: 'include' })
+  // The API can't be reached: the session may still be valid, so keep it (the caller shows Retry, not login).
+  let res: Response
+  try {
+    res = await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', credentials: 'include' })
+  } catch (e) {
+    if (!isFetchNetworkFailure(e)) throw e
+    logUnreachable('/api/auth/refresh', e)
+    throw new NetworkError()
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     if (isGatewayStatus(res.status) && !err.message) {

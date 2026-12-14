@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { getAccessToken, setAuthFailureHandler } from '@/api/client'
+import { AuthExpiredError, getAccessToken, setAuthFailureHandler } from '@/api/client'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -27,6 +27,13 @@ const router = createRouter({
       meta: { public: true },
     },
     {
+      // A page reload could not restore the session because the API is unreachable or failed (not logged out).
+      path: '/unavailable',
+      name: 'Unavailable',
+      component: () => import('@/views/ServerUnavailableView.vue'),
+      meta: { public: true },
+    },
+    {
       path: '/',
       component: () => import('@/components/AppLayout.vue'),
       meta: { requiresAuth: true },
@@ -44,6 +51,8 @@ const router = createRouter({
 
 /** True while the guard below awaits the API; it then handles a failed session itself. */
 let guardPending = false
+/** Set by the auth-failure handler while the guard is pending: the guard's request ended the session. */
+let sessionEndedInGuard = false
 
 router.beforeEach(async (to) => {
   if (to.meta.public || !to.meta.requiresAuth) return true
@@ -51,6 +60,7 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore()
   const toLogin = { name: 'Login', query: { redirect: to.fullPath } }
   guardPending = true
+  sessionEndedInGuard = false
   try {
     // No access token in memory (first load / page reload): try the HttpOnly refresh cookie.
     if (!getAccessToken()) {
@@ -58,8 +68,13 @@ router.beforeEach(async (to) => {
     }
     if (!auth.user) await auth.fetchUser()
     return true
-  } catch {
-    return toLogin
+  } catch (e) {
+    // Only a rejected refresh token ends the session. Anything else (API down, proxy 502, a 500) may leave it
+    // valid: show Retry, which re-runs this guard for the same page.
+    // A request that hit an expired session (e.g. fetchUser) fails with a plain error after the handler ran.
+    if (e instanceof AuthExpiredError || sessionEndedInGuard) return toLogin
+    const reason = e instanceof Error && e.message ? e.message : undefined
+    return { name: 'Unavailable', query: { redirect: to.fullPath, ...(reason ? { reason } : {}) } }
   } finally {
     guardPending = false
   }
@@ -70,7 +85,10 @@ setAuthFailureHandler(() => {
   useAuthStore().sessionExpired()
   // The guard's own request failed: it redirects to login with the target page. Pushing here would
   // cancel that navigation and replace the redirect with the previous route (on reload: "/").
-  if (guardPending) return
+  if (guardPending) {
+    sessionEndedInGuard = true
+    return
+  }
   const current = router.currentRoute.value
   if (!current.meta.public) {
     router.push({ name: 'Login', query: { redirect: current.fullPath } })
