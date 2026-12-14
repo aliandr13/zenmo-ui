@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { NetworkError } from '@/api/client'
 import ServerUnavailableView from './ServerUnavailableView.vue'
-import { unavailableMessage } from './unavailableReason'
+import { unavailableMessage } from '@/composables/unavailableReason'
 
 const replace = vi.fn()
 const push = vi.fn()

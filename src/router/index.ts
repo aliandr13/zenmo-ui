@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { AuthExpiredError, NetworkError, getAccessToken, setAuthFailureHandler } from '@/api/client'
-import type { UnavailableReason } from '@/views/unavailableReason'
+import type { UnavailableReason } from '@/composables/unavailableReason'
 
 declare module 'vue-router' {
   interface RouteMeta {

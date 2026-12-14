@@ -10,7 +10,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { BButton, BSpinner } from 'bootstrap-vue-next'
 import AuthLayout from '@/components/AuthLayout.vue'
 import { useAuthStore } from '@/stores/auth'
-import { unavailableMessage } from './unavailableReason'
+import { unavailableMessage } from '@/composables/unavailableReason'
 
 const route = useRoute()
 const router = useRouter()
@@ -77,7 +77,7 @@ async function logOut() {
         variant="link"
         size="sm"
         class="link-secondary"
-        :disabled="loggingOut"
+        :disabled="retrying || loggingOut"
         data-test="logout"
         @click="logOut"
       >
