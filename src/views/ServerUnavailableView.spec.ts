@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { NetworkError } from '@/api/client'
 import ServerUnavailableView from './ServerUnavailableView.vue'
+import { unavailableMessage } from './unavailableReason'
 
 const replace = vi.fn()
 let query: Record<string, string> = {}
@@ -40,10 +41,16 @@ describe('ServerUnavailableView (ZEN-060)', () => {
     expect(replace).toHaveBeenCalledWith('/')
   })
 
-  it('shows the reason, or the connection message without one', () => {
-    expect(mountAt({ reason: 'Internal Server Error' }).find('[data-test="message"]').text()).toBe(
-      'Internal Server Error',
-    )
-    expect(mountAt({}).find('[data-test="message"]').text()).toBe(new NetworkError().message)
+  it('shows a fixed text per reason code', () => {
+    const text = (q: Record<string, string>) => mountAt(q).find('[data-test="message"]').text()
+    expect(text({ reason: 'network' })).toBe(new NetworkError().message)
+    expect(text({ reason: 'server' })).toBe(unavailableMessage('server'))
+    expect(text({ reason: 'server' })).not.toBe(new NetworkError().message)
+  })
+
+  it('never shows text from the link', () => {
+    const wrapper = mountAt({ reason: 'Your account is locked, call 555-0100' })
+    expect(wrapper.text()).not.toContain('locked')
+    expect(wrapper.find('[data-test="message"]').text()).toBe(new NetworkError().message)
   })
 })

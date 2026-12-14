@@ -8,7 +8,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BButton, BSpinner } from 'bootstrap-vue-next'
 import AuthLayout from '@/components/AuthLayout.vue'
-import { NetworkError } from '@/api/client'
+import { unavailableMessage } from './unavailableReason'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,10 +19,7 @@ const redirect = computed(() => {
   return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : '/'
 })
 
-const message = computed(() => {
-  const r = route.query.reason
-  return typeof r === 'string' && r ? r : new NetworkError().message
-})
+const message = computed(() => unavailableMessage(route.query.reason))
 
 const retrying = ref(false)
 

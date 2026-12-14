@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { AuthExpiredError, getAccessToken, setAuthFailureHandler } from '@/api/client'
+import { AuthExpiredError, NetworkError, getAccessToken, setAuthFailureHandler } from '@/api/client'
+import type { UnavailableReason } from '@/views/unavailableReason'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -73,8 +74,11 @@ router.beforeEach(async (to) => {
     // valid: show Retry, which re-runs this guard for the same page.
     // A request that hit an expired session (e.g. fetchUser) fails with a plain error after the handler ran.
     if (e instanceof AuthExpiredError || sessionEndedInGuard) return toLogin
-    const reason = e instanceof Error && e.message ? e.message : undefined
-    return { name: 'Unavailable', query: { redirect: to.fullPath, ...(reason ? { reason } : {}) } }
+    // Only a fixed code goes into the URL: the page shows a fixed text for it, never a server response or a message
+    // from a crafted link. The detail stays in the console.
+    const reason: UnavailableReason = e instanceof NetworkError ? 'network' : 'server'
+    if (reason === 'server') console.error('Session restore failed', e)
+    return { name: 'Unavailable', query: { redirect: to.fullPath, reason } }
   } finally {
     guardPending = false
   }

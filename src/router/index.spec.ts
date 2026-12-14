@@ -58,15 +58,23 @@ describe('router guard on page reload (ZEN-060)', () => {
     const route = await reloadAt('/accounts')
     expect(route.name).toBe('Unavailable')
     expect(route.query.redirect).toBe('/accounts')
-    expect(route.query.reason).toBe(new NetworkError().message)
+    expect(route.query.reason).toBe('network')
   })
 
-  it('shows Unavailable when loading the user fails with a server error', async () => {
+  it('shows Unavailable with a code, not the server text, when loading the user fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     refreshApi.mockResolvedValue('access')
-    meApi.mockRejectedValue(new Error('Internal Server Error'))
+    meApi.mockRejectedValue(new Error('<html>500 Internal Server Error</html>'))
     const route = await reloadAt('/accounts')
     expect(route.name).toBe('Unavailable')
-    expect(route.query.reason).toBe('Internal Server Error')
+    expect(route.query.reason).toBe('server')
+  })
+
+  it('shows Unavailable with a code when the refresh answers with something unexpected', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    refreshApi.mockRejectedValue(new SyntaxError("Unexpected token '<'"))
+    const route = await reloadAt('/accounts')
+    expect(route.query.reason).toBe('server')
   })
 
   it('goes to login when a request in the guard ended the session', async () => {
