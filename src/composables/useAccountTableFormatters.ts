@@ -315,6 +315,12 @@ export function dateUrgencyLevel(days: number): DateUrgency | null {
   return null
 }
 
+/** The stronger of two urgency levels ('danger' beats 'warning'); null when neither is urgent. */
+export function moreUrgent(a: DateUrgency | null, b: DateUrgency | null): DateUrgency | null {
+  if (a === 'danger' || b === 'danger') return 'danger'
+  return a ?? b
+}
+
 /** True when a payment due date should be flagged at all: something is left to pay on the latest statement. */
 export function hasStatementBalanceOwed(a: AccountResponse): boolean {
   return displayedSign(statementRemaining(a), a.currency) > 0
@@ -372,9 +378,7 @@ export function closingUrgencyClass(a: AccountResponse): string {
  */
 export function remainingUrgencyClass(a: AccountResponse): string {
   if (!hasStatementBalanceOwed(a)) return ''
-  const due = paymentDueUrgencyLevel(a)
-  const closing = closingUrgencyLevel(a)
-  return urgencyClass(due === 'danger' || closing === 'danger' ? 'danger' : (due ?? closing))
+  return urgencyClass(moreUrgent(paymentDueUrgencyLevel(a), closingUrgencyLevel(a)))
 }
 
 /**

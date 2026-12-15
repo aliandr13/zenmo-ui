@@ -7,6 +7,7 @@ import {
   formatMoney,
   hasStatementBalanceOwed,
   isClosingDateQuiet,
+  moreUrgent,
   statementRemaining,
   type DateUrgency,
 } from '@/composables/useAccountTableFormatters'
@@ -47,11 +48,6 @@ export function weekdayLabels(): string[] {
 /** Month title, e.g. "December 2026". `month` is 0-based. */
 export function monthTitle(year: number, month: number): string {
   return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(year, month, 1))
-}
-
-function moreUrgent(a: DateUrgency | null, b: DateUrgency | null): DateUrgency | null {
-  if (a === 'danger' || b === 'danger') return 'danger'
-  return a ?? b
 }
 
 /**

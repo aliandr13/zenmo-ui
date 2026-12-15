@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import type { AccountResponse, StatementResponse, StatementStatus } from '@/types/api'
 import StatementRemaining from './StatementRemaining.vue'
 import StatementStatusBadges from './StatementStatusBadges.vue'
+import { closingUrgencyClass } from '@/composables/useAccountTableFormatters'
 
 function statement(status: StatementStatus, remaining: number): StatementResponse {
   return {
@@ -116,8 +117,11 @@ describe('StatementRemaining', () => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date(2026, 11, 13, 12)) // closing on the 15th: 2 days, 40% used → closing date is red
       const a = account({ currentBalance: -2000, lastStatement: statement('PAID', 0) })
+      expect(closingUrgencyClass(a)).toBe('text-danger fw-semibold')
       const wrapper = mount(StatementRemaining, { props: { account: a } })
-      expect(wrapper.find('.statement-remaining-amount').classes()).not.toContain('text-danger')
+      const classes = wrapper.find('.statement-remaining-amount').classes()
+      expect(classes).not.toContain('text-danger')
+      expect(classes).not.toContain('text-warning')
     })
   })
 })
