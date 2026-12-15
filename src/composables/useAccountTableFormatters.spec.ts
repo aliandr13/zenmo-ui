@@ -3,9 +3,9 @@ import type { AccountResponse, StatementResponse } from '@/types/api'
 import {
   cardUrgency,
   closingUrgencyClass,
-  compareByNeedsAttention,
   isClosingDateQuiet,
   remainingUrgencyClass,
+  sortByNeedsAttention,
   utilizationClass,
   utilizationCell,
   utilizationLevel,
@@ -165,7 +165,7 @@ describe('remainingUrgencyClass (#17)', () => {
   })
 })
 
-describe('cardUrgency / compareByNeedsAttention (#20)', () => {
+describe('cardUrgency / sortByNeedsAttention (#20)', () => {
   // Today is Dec 11: day 12 is red (1 day), day 13 red (2 days), day 16 yellow (5 days), day 25 uncoloured (14 days).
   beforeEach(() => {
     vi.useFakeTimers()
@@ -181,7 +181,7 @@ describe('cardUrgency / compareByNeedsAttention (#20)', () => {
     card({ id: name, name, lastStatement: owed, paymentDueDay, closingDay })
   /** A quiet card (paid, 5% used): only its closing date could be near, and it is not coloured. */
   const quiet = (name: string, closingDay: number) => card({ id: name, name, paymentDueDay: 25, closingDay })
-  const order = (...cards: AccountResponse[]) => [...cards].sort(compareByNeedsAttention).map((a) => a.name)
+  const order = (...cards: AccountResponse[]) => sortByNeedsAttention(cards).map((a) => a.name)
 
   describe('cardUrgency', () => {
     it('takes a coloured due date', () => {
@@ -211,7 +211,7 @@ describe('cardUrgency / compareByNeedsAttention (#20)', () => {
     })
   })
 
-  describe('compareByNeedsAttention', () => {
+  describe('sortByNeedsAttention', () => {
     it('puts a red card before a yellow one', () => {
       expect(order(owing('Yellow', 16, 25), owing('Red', 13, 25))).toEqual(['Red', 'Yellow'])
     })
@@ -234,6 +234,23 @@ describe('cardUrgency / compareByNeedsAttention (#20)', () => {
       const closesOn15 = owing('Owing', 25, 15) // yellow, 4 days
       expect(cardUrgency(paidHighUse)).toEqual({ level: 'warning', days: 5 })
       expect(order(paidHighUse, closesOn15)).toEqual(['Owing', 'Paid'])
+    })
+
+    it('puts archived cards after active ones, even red ones, in the same order among themselves', () => {
+      const archivedRed = { ...owing('ArchivedRed', 12, 25), archived: true }
+      const archivedQuiet = { ...quiet('ArchivedQuiet', 26), archived: true }
+      expect(order(archivedQuiet, archivedRed, quiet('Quiet', 28), owing('Yellow', 16, 25))).toEqual([
+        'Yellow',
+        'Quiet',
+        'ArchivedRed',
+        'ArchivedQuiet',
+      ])
+    })
+
+    it('returns a new array and leaves the input as it was', () => {
+      const input = [quiet('Quiet', 13), owing('Red', 12, 25)]
+      expect(sortByNeedsAttention(input)).not.toBe(input)
+      expect(input.map((a) => a.name)).toEqual(['Quiet', 'Red'])
     })
 
     it('keeps the nearest-date order for uncoloured cards, no date last, ties by name', () => {

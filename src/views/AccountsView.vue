@@ -7,7 +7,6 @@ import {
   closingCell,
   closingDaysLeft,
   closingUrgencyClass,
-  compareByNeedsAttention,
   creditUtilization,
   daysUntilClosingDay,
   daysUntilPaymentDue,
@@ -18,6 +17,7 @@ import {
   pendingAmount,
   remainingCell,
   remainingUrgencyClass,
+  sortByNeedsAttention,
   statementHint,
   statementRemaining,
   utilizationCell,
@@ -69,7 +69,14 @@ function accountToForm(a: AccountResponse): AccountForm {
 
 type SortDir = 'asc' | 'desc'
 type CreditSortKey =
-  'nextDate' | 'name' | 'currentBalance' | 'pending' | 'utilization' | 'remaining' | 'paymentDueDay' | 'closingDay'
+  | 'needsAttention'
+  | 'name'
+  | 'currentBalance'
+  | 'pending'
+  | 'utilization'
+  | 'remaining'
+  | 'paymentDueDay'
+  | 'closingDay'
 type SimpleSortKey = 'name' | 'currentBalance' | 'pending'
 
 function compareNullableNum(a: number | undefined | null, b: number | undefined | null, dir: SortDir): number {
@@ -88,11 +95,10 @@ function compareNames(a: AccountResponse, b: AccountResponse): number {
 }
 
 function sortCreditRows(list: AccountResponse[], key: CreditSortKey, dir: SortDir): AccountResponse[] {
+  // Default only (no header selects it), so it has no direction.
+  if (key === 'needsAttention') return sortByNeedsAttention(list)
   return [...list].sort((a, b) => {
     switch (key) {
-      case 'nextDate':
-        // Default only (no header selects it), always ascending: coloured cards first, then the nearest date.
-        return compareByNeedsAttention(a, b)
       case 'name': {
         const c = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
         return dir === 'asc' ? c : -c
@@ -141,7 +147,7 @@ const savingsAccounts = computed(() => accounts.value.filter((a) => a.type === '
 const activeAccounts = computed(() => accounts.value.filter((a) => !a.archived))
 
 /** Default: cards with a coloured Payment / Closing date first (#20), then the nearest date. */
-const creditSort = ref<{ key: CreditSortKey; dir: SortDir }>({ key: 'nextDate', dir: 'asc' })
+const creditSort = ref<{ key: CreditSortKey; dir: SortDir }>({ key: 'needsAttention', dir: 'asc' })
 const checkingSort = ref<{ key: SimpleSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
 const savingsSort = ref<{ key: SimpleSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
 
@@ -459,10 +465,10 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
       </template>
       <template v-else>
         <section class="mb-4">
-          <h2 class="h4" :class="{ 'mb-0': creditSort.key === 'nextDate' && creditAccounts.length }">
+          <h2 class="h4" :class="{ 'mb-0': creditSort.key === 'needsAttention' && creditAccounts.length }">
             Credit accounts
           </h2>
-          <p v-if="creditSort.key === 'nextDate' && creditAccounts.length" class="text-muted small mb-2">
+          <p v-if="creditSort.key === 'needsAttention' && creditAccounts.length" class="text-muted small mb-2">
             Sorted by urgency, then nearest payment / closing date
           </p>
           <div v-if="creditAccounts.length" class="table-responsive">
