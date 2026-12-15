@@ -544,7 +544,8 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     <template v-else>
       <section class="mb-4">
         <div v-if="page && page.content.length" class="table-responsive">
-          <table class="table table-striped table-sm table-hover align-middle">
+          <!-- Not striped (#19): the day headers break up the list, and each day's header row would shift the stripes. -->
+          <table class="table table-sm table-hover align-middle">
             <thead>
               <tr>
                 <th scope="col">Account</th>
@@ -863,12 +864,11 @@ async function confirmDelete(hide: (trigger?: string) => void) {
   cursor: pointer;
 }
 /*
- * Day header (#19): its own background, never striped or highlighted on hover. The selector must outweigh Bootstrap's
- * `.table-striped > tbody > tr:nth-of-type(odd) > *` and `.table-hover > tbody > tr:hover > *`.
+ * Day header (#19): its own background, never highlighted on hover. The selector must outweigh Bootstrap's
+ * `.table-hover > tbody > tr:hover > *`.
  */
 .table > tbody > tr.txn-day-header > th {
   --bs-table-bg-type: var(--bs-secondary-bg);
-  --bs-table-color-type: var(--bs-body-color);
   --bs-table-bg-state: initial;
   --bs-table-color-state: initial;
   font-size: 0.875rem;
