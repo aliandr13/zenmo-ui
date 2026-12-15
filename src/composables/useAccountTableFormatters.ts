@@ -208,6 +208,22 @@ export function utilizationCell(value: number | null): string {
   }).format(value)
 }
 
+/** One utilization line (Dashboard tile, Accounts table Total with several currencies), e.g. "12.5% (USD)", with its color class (ZEN-079). */
+export interface UtilizationLine {
+  text: string
+  cls: string
+}
+
+/**
+ * Utilization lines (fractions from `creditUtilizationByCurrency`) sorted by currency code, formatted by
+ * `utilizationCell` and colored by `utilizationClass` (yellow above 10%, red above 20%), like the table rows.
+ */
+export function formatUtilizationLines(util: Map<string, number>): UtilizationLine[] {
+  return [...util.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, value]) => ({ text: `${utilizationCell(value)} (${currency})`, cls: utilizationClass(value) }))
+}
+
 /**
  * Urgency of a credit utilization (fraction, 0.25 = 25%): 'danger' (red) above 20%, 'warning' (yellow) above 10%, null
  * otherwise or when unknown (ZEN-079). Single source of the thresholds. Compared as displayed (rounded to 0.1%, like

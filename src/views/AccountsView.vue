@@ -9,6 +9,7 @@ import {
   closingUrgencyClass,
   creditUtilization,
   creditUtilizationByCurrency,
+  formatUtilizationLines,
   daysUntilClosingDay,
   daysUntilPaymentDue,
   dueCell,
@@ -25,7 +26,6 @@ import {
   utilizationClass,
   withPendingHint,
 } from '@/composables/useAccountTableFormatters'
-import { formatUtilizationLines } from '@/composables/useDashboardSummaries'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
 import StatementStatusBadges from '@/components/StatementStatusBadges.vue'

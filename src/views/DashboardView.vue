@@ -7,11 +7,12 @@ import {
   closingCell,
   closingDaysLeft,
   closingUrgencyClass,
+  creditUtilizationByCurrency,
   dueCell,
   dueDaysLeft,
+  formatUtilizationLines,
   paymentDueUrgencyClass,
   typeLabel,
-  creditUtilizationByCurrency,
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import {
@@ -22,7 +23,6 @@ import {
   totalsCreditRemainingByCurrency,
   currencyTotalEntries,
   formatCurrencyTotals,
-  formatUtilizationLines,
 } from '@/composables/useDashboardSummaries'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import SignedAmount from '@/components/SignedAmount.vue'

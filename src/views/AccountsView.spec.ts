@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { AccountResponse, StatementResponse } from '@/types/api'
 import { listAccounts } from '@/api/accounts'
 import AccountsView from './AccountsView.vue'
@@ -11,6 +11,13 @@ vi.mock('vue-router', () => ({
 }))
 
 const listApi = vi.mocked(listAccounts)
+
+/** Utilization cell of a credit-table row (a card or the Total), found by its column header, not a fixed position. */
+function utilizationCellOf(table: DOMWrapper<Element>, row: DOMWrapper<Element>) {
+  const column = table.findAll('thead th').findIndex((th) => th.text().startsWith('Utilization'))
+  // A card's name is a <td>, the Total's label a <th>: count both so the index matches the header.
+  return row.findAll('th, td')[column]
+}
 
 function statement(overrides: Partial<StatementResponse>): StatementResponse {
   return {
@@ -88,15 +95,20 @@ describe('AccountsView credit table — utilization colors (ZEN-079)', () => {
     ])
     const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
     await flushPromises()
-    const rows = wrapper.find('table').findAll('tbody tr')
-    // name, balance, pending, utilization, …; rows are sorted by the nearest date, so look them up by name.
-    const cellOf = (name: string) => rows.find((tr) => tr.text().includes(name))!.findAll('td')[3]
+    const table = wrapper.find('table')
+    const rows = table.findAll('tbody tr')
+    // Rows are sorted by the nearest date, so look them up by name.
+    const cellOf = (name: string) =>
+      utilizationCellOf(
+        table,
+        rows.find((tr) => tr.text().includes(name))!,
+      )
     expect(cellOf('AmEx').text()).toBe('10%')
     expect(cellOf('AmEx').classes()).not.toContain('text-warning')
     expect(cellOf('Visa').classes()).toContain('text-warning')
     expect(cellOf('Chase').classes()).toContain('text-danger')
-    // Total: 2200 / 15000 = 14.7%. "Total" is a <th>, so utilization is the third <td>.
-    const total = rows[rows.length - 1].findAll('td')[2]
+    // Total: 2200 / 15000 = 14.7%.
+    const total = utilizationCellOf(table, rows[rows.length - 1])
     expect(total.text()).toBe('14.7%')
     expect(total.classes()).toContain('text-warning')
   })
@@ -110,11 +122,16 @@ describe('AccountsView credit table — overpaid card', () => {
     ])
     const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
     await flushPromises()
-    const rows = wrapper.find('table').findAll('tbody tr')
-    const amex = rows.find((tr) => tr.text().includes('AmEx'))!.findAll('td')[3]
-    expect(amex.text()).toBe('0%')
+    const table = wrapper.find('table')
+    const rows = table.findAll('tbody tr')
+    expect(
+      utilizationCellOf(
+        table,
+        rows.find((tr) => tr.text().includes('AmEx'))!,
+      ).text(),
+    ).toBe('0%')
     // 1000 owed / 10000 limit; the overpaid 200 does not lower it.
-    expect(rows[rows.length - 1].findAll('td')[2].text()).toBe('10%')
+    expect(utilizationCellOf(table, rows[rows.length - 1]).text()).toBe('10%')
   })
 })
 
@@ -149,9 +166,9 @@ describe('AccountsView credit table — total utilization like the Dashboard (#7
     listApi.mockResolvedValue(cards)
     const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
     await flushPromises()
-    const rows = wrapper.find('table').findAll('tbody tr')
-    // "Total" is a <th>, so utilization is the third <td>.
-    return rows[rows.length - 1].findAll('td')[2]
+    const table = wrapper.find('table')
+    const rows = table.findAll('tbody tr')
+    return utilizationCellOf(table, rows[rows.length - 1])
   }
 
   it('leaves a card without a limit out of the total', async () => {
