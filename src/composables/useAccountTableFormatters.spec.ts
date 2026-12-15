@@ -3,6 +3,7 @@ import type { AccountResponse, StatementResponse } from '@/types/api'
 import {
   cardUrgency,
   closingUrgencyClass,
+  creditUtilizationByCurrency,
   formatDayHeader,
   isClosingDateQuiet,
   remainingUrgencyClass,
@@ -80,6 +81,52 @@ describe('utilizationValue', () => {
     expect(utilizationCell(utilizationValue(0, 1000))).toBe('0%')
     expect(utilizationValue(-250, 1000)).toBe(0.25)
     expect(utilizationValue(-250, 0)).toBeNull()
+  })
+
+  it('has no value for a negative limit and is not capped above 100%', () => {
+    expect(utilizationValue(-250, -1000)).toBeNull()
+    expect(utilizationValue(-1200, 1000)).toBe(1.2)
+  })
+})
+
+describe('creditUtilizationByCurrency (#7)', () => {
+  function card(currency: string, currentBalance: number, creditLimit?: number): AccountResponse {
+    return {
+      id: `${currency}-${currentBalance}`,
+      name: 'Card',
+      type: 'CREDIT',
+      currency,
+      creditLimit,
+      currentBalance,
+      archived: false,
+      createdAt: '2026-01-01T00:00:00Z',
+    } as AccountResponse
+  }
+
+  it('leaves out cards without a usable limit (the issue example: 5%, not 15%)', () => {
+    const util = creditUtilizationByCurrency([card('USD', -50, 1000), card('USD', -100), card('USD', -30, 0)])
+    expect(util).toEqual(new Map([['USD', 0.05]]))
+  })
+
+  it('counts an overpaid card as 0 owed, but its limit still counts', () => {
+    expect(creditUtilizationByCurrency([card('USD', 200, 1000), card('USD', -100, 1000)])).toEqual(
+      new Map([['USD', 0.05]]),
+    )
+  })
+
+  it('groups by currency and skips other account types', () => {
+    const checking = { ...card('USD', -500, 1000), type: 'CHECKING' } as AccountResponse
+    const util = creditUtilizationByCurrency([card('USD', -100, 1000), card('EUR', -600, 500), checking])
+    expect(util).toEqual(
+      new Map([
+        ['USD', 0.1],
+        ['EUR', 1.2],
+      ]),
+    )
+  })
+
+  it('is empty when no card has a limit', () => {
+    expect(creditUtilizationByCurrency([card('USD', -100)]).size).toBe(0)
   })
 })
 

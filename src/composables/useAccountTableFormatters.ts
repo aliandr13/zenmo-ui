@@ -162,21 +162,42 @@ export function limitCell(a: AccountResponse): string {
 }
 
 /**
- * Utilization as a fraction (0.25 = 25%) of a credit limit; null when there is no usable limit. A card in credit
- * (overpaid) counts as 0 owed, so it shows 0%, never a negative value (like the Dashboard).
+ * Utilization as a fraction (0.25 = 25%) of a credit limit; null when there is no usable limit (missing, 0 or
+ * negative). A card in credit (overpaid) counts as 0 owed, so it shows 0%, never a negative value. Not capped: a card
+ * over its limit shows more than 100%.
  */
 export function utilizationValue(currentBalance: number | undefined, creditLimit: number | undefined): number | null {
   const limit = Number(creditLimit)
-  if (!Number.isFinite(limit) || limit === 0) return null
-  // Credit balances are negative when money is owed (-200 = 200 owed), so owed = -balance.
-  const owed = Math.max(0, -(Number(currentBalance) || 0))
-  return owed / limit
+  if (!Number.isFinite(limit) || limit <= 0) return null
+  return owedOn(currentBalance) / limit
+}
+
+/** Amount owed on a credit card: its balance is negative when money is owed (-200 = 200 owed); overpaid = 0. */
+function owedOn(currentBalance: number | undefined): number {
+  return Math.max(0, -(Number(currentBalance) || 0))
 }
 
 /** Utilization of one credit account, from its current balance; null if it has no limit. */
 export function creditUtilization(a: AccountResponse): number | null {
   if (a.type !== 'CREDIT') return null
   return utilizationValue(a.currentBalance, a.creditLimit)
+}
+
+/**
+ * Total utilization per currency (#7), as fractions: what the cards owe ÷ their limits, counting only CREDIT accounts
+ * with a usable limit (see `utilizationValue`); a card without one has no utilization and is left out. Shared by the
+ * Dashboard tile and the Accounts credit table Total, so both show the same value.
+ */
+export function creditUtilizationByCurrency(accounts: AccountResponse[]): Map<string, number> {
+  const agg = new Map<string, { owed: number; limit: number }>()
+  for (const a of accounts) {
+    if (creditUtilization(a) == null) continue
+    const row = agg.get(a.currency) ?? { owed: 0, limit: 0 }
+    row.owed += owedOn(a.currentBalance)
+    row.limit += Number(a.creditLimit)
+    agg.set(a.currency, row)
+  }
+  return new Map([...agg].map(([currency, { owed, limit }]) => [currency, owed / limit]))
 }
 
 export function utilizationCell(value: number | null): string {

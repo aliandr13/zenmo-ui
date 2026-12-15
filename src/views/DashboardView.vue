@@ -11,6 +11,7 @@ import {
   dueDaysLeft,
   paymentDueUrgencyClass,
   typeLabel,
+  creditUtilizationByCurrency,
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import {
@@ -19,7 +20,6 @@ import {
   totalsCheckingCashByCurrency,
   totalsLiquidByCurrency,
   totalsCreditRemainingByCurrency,
-  creditUtilizationPercentByCurrency,
   currencyTotalEntries,
   formatCurrencyTotals,
   formatUtilizationLines,
@@ -37,7 +37,7 @@ const nearestDue = computed(() => nearestPaymentDueAccount(accounts.value))
 const checkingCashLines = computed(() => currencyTotalEntries(totalsCheckingCashByCurrency(accounts.value)))
 const liquidLines = computed(() => currencyTotalEntries(totalsLiquidByCurrency(accounts.value)))
 const creditRemainingLines = computed(() => formatCurrencyTotals(totalsCreditRemainingByCurrency(accounts.value)))
-const utilizationLines = computed(() => formatUtilizationLines(creditUtilizationPercentByCurrency(accounts.value)))
+const utilizationLines = computed(() => formatUtilizationLines(creditUtilizationByCurrency(accounts.value)))
 
 /** Transactions page with this account selected (summary card + last 30 days, ZEN-012). */
 function accountTransactionsLink(a: AccountResponse) {

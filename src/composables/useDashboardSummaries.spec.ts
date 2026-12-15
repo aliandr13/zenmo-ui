@@ -5,9 +5,9 @@ describe('formatUtilizationLines (ZEN-079)', () => {
   it('colors each currency line by its utilization', () => {
     const lines = formatUtilizationLines(
       new Map([
-        ['USD', 25],
-        ['EUR', 10],
-        ['CAD', 12.5],
+        ['USD', 0.25],
+        ['EUR', 0.1],
+        ['CAD', 0.125],
       ]),
     )
     expect(lines).toEqual([

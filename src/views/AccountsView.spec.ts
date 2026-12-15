@@ -143,3 +143,39 @@ describe('AccountsView credit table — default order (#20)', () => {
     expect(wrapper.text()).toContain('Sorted by urgency, then nearest payment / closing date')
   })
 })
+
+describe('AccountsView credit table — total utilization like the Dashboard (#7)', () => {
+  async function totalCell(cards: AccountResponse[]) {
+    listApi.mockResolvedValue(cards)
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    const rows = wrapper.find('table').findAll('tbody tr')
+    // "Total" is a <th>, so utilization is the third <td>.
+    return rows[rows.length - 1].findAll('td')[2]
+  }
+
+  it('leaves a card without a limit out of the total', async () => {
+    const total = await totalCell([
+      { ...credit('a1', 'Visa', null), creditLimit: 1000, currentBalance: -50 },
+      { ...credit('a2', 'Store', null), creditLimit: undefined, currentBalance: -100 },
+    ])
+    expect(total.text()).toBe('5%')
+    expect(total.classes()).not.toContain('text-warning')
+  })
+
+  it('shows one coloured line per currency', async () => {
+    const total = await totalCell([
+      { ...credit('a1', 'Visa', null), creditLimit: 1000, currentBalance: -150 }, // 15%
+      { ...credit('a2', 'Euro', null), currency: 'EUR', creditLimit: 1000, currentBalance: -50 }, // 5%
+    ])
+    const lines = total.findAll('div')
+    expect(lines.map((l) => l.text())).toEqual(['5% (EUR)', '15% (USD)'])
+    expect(lines[0].classes()).not.toContain('text-warning')
+    expect(lines[1].classes()).toContain('text-warning')
+  })
+
+  it('shows — when no card has a limit', async () => {
+    const total = await totalCell([{ ...credit('a1', 'Store', null), creditLimit: undefined }])
+    expect(total.text()).toBe('—')
+  })
+})
