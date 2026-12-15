@@ -17,6 +17,7 @@ import {
   paymentDueUrgencyClass,
   pendingAmount,
   remainingCell,
+  remainingUrgencyClass,
   statementHint,
   statementRemaining,
   utilizationCell,
@@ -554,7 +555,9 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                     />
                   </td>
                   <td :class="utilizationClass(creditUtilization(a))">{{ utilizationCell(creditUtilization(a)) }}</td>
-                  <td class="text-end" :title="statementHint(a)">{{ remainingCell(a) }}</td>
+                  <td class="text-end" :class="remainingUrgencyClass(a)" :title="statementHint(a)">
+                    {{ remainingCell(a) }}
+                  </td>
                   <td class="text-start" :title="statementHint(a)"><StatementStatusBadges :account="a" /></td>
                   <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
                   <td :class="closingUrgencyClass(a)" :title="closingDaysLeft(a)">

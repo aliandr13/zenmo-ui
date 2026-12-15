@@ -315,22 +315,32 @@ export function dateUrgencyLevel(days: number): DateUrgency | null {
   return null
 }
 
+/** The stronger of two urgency levels ('danger' beats 'warning'); null when neither is urgent. */
+export function moreUrgent(a: DateUrgency | null, b: DateUrgency | null): DateUrgency | null {
+  if (a === 'danger' || b === 'danger') return 'danger'
+  return a ?? b
+}
+
 /** True when a payment due date should be flagged at all: something is left to pay on the latest statement. */
 export function hasStatementBalanceOwed(a: AccountResponse): boolean {
   return displayedSign(statementRemaining(a), a.currency) > 0
 }
 
-/** Bootstrap text classes for a date `days` away: red within 3 days (<= 3), yellow under 7, none otherwise. */
-function dateUrgencyClass(days: number): string {
-  const level = dateUrgencyLevel(days)
+/** Bootstrap text classes for an urgency level ('text-danger fw-semibold'), none for null. */
+function urgencyClass(level: DateUrgency | null): string {
   return level ? `text-${level} fw-semibold` : ''
+}
+
+/** Urgency of the payment due date; null when it isn't soon or nothing is left to pay on the latest statement. */
+export function paymentDueUrgencyLevel(a: AccountResponse): DateUrgency | null {
+  if (a.type !== 'CREDIT' || a.paymentDueDay == null) return null
+  if (!hasStatementBalanceOwed(a)) return null
+  return dateUrgencyLevel(nextDayOfMonthInfo(a.paymentDueDay).days)
 }
 
 /** Bootstrap text classes when payment is soon and something is left to pay on the latest statement. */
 export function paymentDueUrgencyClass(a: AccountResponse): string {
-  if (a.type !== 'CREDIT' || a.paymentDueDay == null) return ''
-  if (!hasStatementBalanceOwed(a)) return ''
-  return dateUrgencyClass(nextDayOfMonthInfo(a.paymentDueDay).days)
+  return urgencyClass(paymentDueUrgencyLevel(a))
 }
 
 /**
@@ -346,13 +356,29 @@ export function isClosingDateQuiet(a: AccountResponse): boolean {
 }
 
 /**
- * Bootstrap text classes when the statement closing day is soon (same thresholds as payment due); none when the
- * closing date is quiet (`isClosingDateQuiet`).
+ * Urgency of the statement closing date (same thresholds as payment due); null when it isn't soon or is quiet
+ * (`isClosingDateQuiet`).
  */
+export function closingUrgencyLevel(a: AccountResponse): DateUrgency | null {
+  if (a.type !== 'CREDIT' || a.closingDay == null) return null
+  if (isClosingDateQuiet(a)) return null
+  return dateUrgencyLevel(nextDayOfMonthInfo(a.closingDay).days)
+}
+
+/** Bootstrap text classes when the statement closing day is soon; none when the closing date is quiet. */
 export function closingUrgencyClass(a: AccountResponse): string {
-  if (a.type !== 'CREDIT' || a.closingDay == null) return ''
-  if (isClosingDateQuiet(a)) return ''
-  return dateUrgencyClass(nextDayOfMonthInfo(a.closingDay).days)
+  return urgencyClass(closingUrgencyLevel(a))
+}
+
+/**
+ * Bootstrap text classes for the Remaining amount of the latest statement (#17): the colour of the Payment or Closing
+ * date, the stronger one when both are coloured (red over yellow). None when nothing is left to pay ($0.00, or no
+ * statement), so a coloured closing date on a paid card doesn't show a red $0.00. Used by the Accounts table and the
+ * account summary card.
+ */
+export function remainingUrgencyClass(a: AccountResponse): string {
+  if (!hasStatementBalanceOwed(a)) return ''
+  return urgencyClass(moreUrgent(paymentDueUrgencyLevel(a), closingUrgencyLevel(a)))
 }
 
 /**
