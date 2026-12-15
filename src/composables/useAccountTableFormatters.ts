@@ -94,6 +94,23 @@ export function formatIsoDate(iso: string): string {
   }).format(date)
 }
 
+/**
+ * Day header of the transaction list (#19), e.g. "Mon, Dec 14"; the year is added when it isn't this year
+ * ("Fri, Nov 28, 2025"). Parsed as a local date, like {@link formatIsoDate}.
+ */
+export function formatDayHeader(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return iso
+  const date = new Date(y, m - 1, d)
+  const sameYear = y === new Date().getFullYear()
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(date)
+}
+
 const STATEMENT_STATUS_LABELS: Record<StatementStatus, string> = {
   PAID: 'Paid',
   PARTIAL: 'Partially paid',

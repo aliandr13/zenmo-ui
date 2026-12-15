@@ -3,6 +3,7 @@ import type { AccountResponse, StatementResponse } from '@/types/api'
 import {
   cardUrgency,
   closingUrgencyClass,
+  formatDayHeader,
   isClosingDateQuiet,
   remainingUrgencyClass,
   sortByNeedsAttention,
@@ -262,5 +263,34 @@ describe('cardUrgency / sortByNeedsAttention (#20)', () => {
         'NoDates',
       ])
     })
+  })
+})
+
+describe('formatDayHeader (#19)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 15, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const dayOptions: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }
+
+  it('shows weekday and date without the year in the current year, parsed as a local date', () => {
+    // A UTC parse would give Sunday the 13th west of UTC.
+    expect(formatDayHeader('2026-12-14')).toBe(new Date(2026, 11, 14).toLocaleDateString(undefined, dayOptions))
+    expect(formatDayHeader('2026-12-14')).not.toContain('2026')
+  })
+
+  it('adds the year for another year', () => {
+    expect(formatDayHeader('2025-11-28')).toBe(
+      new Date(2025, 10, 28).toLocaleDateString(undefined, { ...dayOptions, year: 'numeric' }),
+    )
+    expect(formatDayHeader('2025-11-28')).toContain('2025')
+  })
+
+  it('returns the text unchanged when it is not a date', () => {
+    expect(formatDayHeader('n/a')).toBe('n/a')
   })
 })

@@ -14,6 +14,7 @@ import {
   accountOptionLabel,
   typeLabel,
   formatBalanceAbs,
+  formatDayHeader,
   sortAccountsForPicker,
 } from '@/composables/useAccountTableFormatters'
 import { BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
@@ -216,8 +217,22 @@ const displayRows = computed<{ txn: TxnResponse; merged: boolean }[]>(() => {
 })
 
 /**
- * Hover text of the Transaction date cell (the table has no Posted date column). Rows posted before ZEN-025 have no
- * post date; they fall back to the row's "Click to edit".
+ * The rows split by transaction date (#19): the server sorts newest first, so each run of one date is a day. Built
+ * per page, so a page whose first day continues from the previous page still starts with that day's header.
+ */
+const dayGroups = computed(() => {
+  const groups: { date: string; rows: typeof displayRows.value }[] = []
+  for (const row of displayRows.value) {
+    const last = groups[groups.length - 1]
+    if (last && last.date === row.txn.transactionDate) last.rows.push(row)
+    else groups.push({ date: row.txn.transactionDate, rows: [row] })
+  }
+  return groups
+})
+
+/**
+ * Hover text of the Status badge (the table has no date columns; the day header shows the transaction date). Rows
+ * posted before ZEN-025 have no post date; they fall back to the row's "Click to edit".
  */
 function postDateHint(t: TxnResponse): string | undefined {
   if (t.postDate) return `Posted ${t.postDate}`
@@ -532,7 +547,6 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           <table class="table table-striped table-sm table-hover align-middle">
             <thead>
               <tr>
-                <th scope="col">Transaction date</th>
                 <th scope="col">Account</th>
                 <th scope="col">Type</th>
                 <th scope="col" class="text-end">Amount</th>
@@ -541,16 +555,18 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <th scope="col">Description</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody v-for="g in dayGroups" :key="g.date">
+              <tr class="txn-day-header">
+                <th scope="rowgroup" colspan="6">{{ formatDayHeader(g.date) }}</th>
+              </tr>
               <tr
-                v-for="{ txn: t, merged } in displayRows"
+                v-for="{ txn: t, merged } in g.rows"
                 :key="t.id"
                 class="txn-table-row"
                 :class="{ 'table-active': editingTxnId === t.id }"
                 title="Click to edit"
                 @click="openEditForm(t)"
               >
-                <td :title="postDateHint(t)">{{ t.transactionDate }}</td>
                 <td>{{ accountName(t.accountId) }}</td>
                 <td>{{ accountType(t.accountId) }}</td>
                 <td class="text-end">
@@ -566,7 +582,11 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                   />
                 </td>
                 <td>
-                  <span class="badge" :class="t.status === 'POSTED' ? 'text-bg-success' : 'text-bg-warning'">
+                  <span
+                    class="badge"
+                    :class="t.status === 'POSTED' ? 'text-bg-success' : 'text-bg-warning'"
+                    :title="postDateHint(t)"
+                  >
                     {{ t.status }}
                   </span>
                 </td>
@@ -841,5 +861,17 @@ async function confirmDelete(hide: (trigger?: string) => void) {
 }
 .txn-table-row {
   cursor: pointer;
+}
+/*
+ * Day header (#19): its own background, never striped or highlighted on hover. The selector must outweigh Bootstrap's
+ * `.table-striped > tbody > tr:nth-of-type(odd) > *` and `.table-hover > tbody > tr:hover > *`.
+ */
+.table > tbody > tr.txn-day-header > th {
+  --bs-table-bg-type: var(--bs-secondary-bg);
+  --bs-table-color-type: var(--bs-body-color);
+  --bs-table-bg-state: initial;
+  --bs-table-color-state: initial;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 </style>
