@@ -3,6 +3,7 @@ import type { AccountResponse, StatementResponse } from '@/types/api'
 import {
   closingUrgencyClass,
   isClosingDateQuiet,
+  remainingUrgencyClass,
   utilizationClass,
   utilizationCell,
   utilizationLevel,
@@ -109,5 +110,55 @@ describe('closing date marking (ZEN-079)', () => {
 
   it('is never quiet for a non-credit account', () => {
     expect(isClosingDateQuiet(card({ type: 'CHECKING' }))).toBe(false)
+  })
+})
+
+describe('remainingUrgencyClass (#17)', () => {
+  // Today is Dec 11: day 13 is red (2 days), day 16 yellow (5 days), day 25 uncoloured (14 days).
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 11, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const owed = paidStatement({ paid: 0, remaining: 300, status: 'DUE' })
+  const red = 'text-danger fw-semibold'
+  const yellow = 'text-warning fw-semibold'
+
+  it('takes the red of a due date within 3 days', () => {
+    expect(remainingUrgencyClass(card({ lastStatement: owed, paymentDueDay: 13, closingDay: 25 }))).toBe(red)
+  })
+
+  it('takes the yellow of a closing date under 7 days', () => {
+    expect(remainingUrgencyClass(card({ lastStatement: owed, paymentDueDay: 25, closingDay: 16 }))).toBe(yellow)
+  })
+
+  it.each([
+    ['due red, closing yellow', 13, 16],
+    ['due yellow, closing red', 16, 13],
+  ])('uses the stronger colour when both are coloured (%s)', (_, paymentDueDay, closingDay) => {
+    expect(remainingUrgencyClass(card({ lastStatement: owed, paymentDueDay, closingDay }))).toBe(red)
+  })
+
+  it('is uncoloured when neither date is', () => {
+    expect(remainingUrgencyClass(card({ lastStatement: owed, paymentDueDay: 25, closingDay: 26 }))).toBe('')
+  })
+
+  it('is uncoloured on a paid card even when its closing date is coloured', () => {
+    const a = card({ currentBalance: -500 }) // 50% used, so the closing date (13th) is red
+    expect(closingUrgencyClass(a)).toBe(red)
+    expect(remainingUrgencyClass(a)).toBe('')
+  })
+
+  it('is uncoloured without a statement', () => {
+    const a = card({ lastStatement: null, paymentDueDay: 13 })
+    expect(closingUrgencyClass(a)).toBe(red)
+    expect(remainingUrgencyClass(a)).toBe('')
+  })
+
+  it('is uncoloured for a non-credit account', () => {
+    expect(remainingUrgencyClass(card({ type: 'CHECKING', lastStatement: owed, paymentDueDay: 13 }))).toBe('')
   })
 })
