@@ -378,7 +378,63 @@ export function closingUrgencyClass(a: AccountResponse): string {
  */
 export function remainingUrgencyClass(a: AccountResponse): string {
   if (!hasStatementBalanceOwed(a)) return ''
-  return urgencyClass(moreUrgent(paymentDueUrgencyLevel(a), closingUrgencyLevel(a)))
+  return urgencyClass(cardUrgency(a)?.level ?? null)
+}
+
+/**
+ * How urgent a credit card is (#20): the stronger colour of its Payment and Closing cells (red over yellow) and the
+ * days until the nearer of its coloured dates. Null when neither cell is coloured; utilization alone never counts.
+ * Single source for the Remaining colour and the default "needs attention first" order.
+ */
+export function cardUrgency(a: AccountResponse): { level: DateUrgency; days: number } | null {
+  const dueLevel = paymentDueUrgencyLevel(a)
+  const closingLevel = closingUrgencyLevel(a)
+  const level = moreUrgent(dueLevel, closingLevel)
+  if (!level) return null
+  const colouredDays = [dueLevel ? daysUntilPaymentDue(a) : null, closingLevel ? daysUntilClosingDay(a) : null]
+  return { level, days: Math.min(...colouredDays.filter((d): d is number => d != null)) }
+}
+
+/** Sort rank of an urgency: red 0, yellow 1, uncoloured 2. */
+function urgencyRank(u: { level: DateUrgency } | null): number {
+  if (u?.level === 'danger') return 0
+  if (u?.level === 'warning') return 1
+  return 2
+}
+
+/** Ascending numbers with null (no date) last. */
+function compareDays(a: number | null, b: number | null): number {
+  if (a == null && b == null) return 0
+  if (a == null) return 1
+  if (b == null) return -1
+  return a - b
+}
+
+/**
+ * Default order of the Credit accounts table (#20), returned as a new array: active cards before archived ones (an
+ * archived card with an old balance shouldn't push out the ones that need attention); within each, cards with a
+ * coloured Payment / Closing cell first, red before yellow, then by the nearest coloured date; then the other cards
+ * by the nearest payment due / closing date (no date last); ties by name (A→Z, ignoring case). Each card's dates are
+ * worked out once, not per comparison.
+ */
+export function sortByNeedsAttention(list: AccountResponse[]): AccountResponse[] {
+  const keyed = list.map((a) => {
+    const urgency = cardUrgency(a)
+    return {
+      a,
+      archived: a.archived ? 1 : 0,
+      rank: urgencyRank(urgency),
+      days: urgency ? urgency.days : daysUntilNextDate(a),
+    }
+  })
+  keyed.sort(
+    (x, y) =>
+      x.archived - y.archived ||
+      x.rank - y.rank ||
+      compareDays(x.days, y.days) ||
+      x.a.name.localeCompare(y.a.name, undefined, { sensitivity: 'base' }),
+  )
+  return keyed.map((k) => k.a)
 }
 
 /**

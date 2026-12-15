@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { AccountResponse, StatementResponse } from '@/types/api'
 import { listAccounts } from '@/api/accounts'
@@ -115,5 +115,31 @@ describe('AccountsView credit table — overpaid card', () => {
     expect(amex.text()).toBe('0%')
     // 1000 owed / 10000 limit; the overpaid 200 does not lower it.
     expect(rows[rows.length - 1].findAll('td')[2].text()).toBe('10%')
+  })
+})
+
+describe('AccountsView credit table — default order (#20)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('puts a card with a coloured date above a quiet card closing sooner', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 11, 12)) // Dec 11
+    const paid = statement({ paid: 450, remaining: 0, status: 'PAID' })
+    listApi.mockResolvedValue([
+      // Paid, 9% used: its closing date on the 12th is quiet (uncoloured).
+      { ...credit('a1', 'AmEx', paid), closingDay: 12, paymentDueDay: 25 },
+      // Owes on its statement, due on the 16th: yellow.
+      { ...credit('a2', 'Visa', statement({ id: 'stmt-2', accountId: 'a2' })), closingDay: 28, paymentDueDay: 16 },
+    ])
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    const names = wrapper
+      .find('table')
+      .findAll('tbody tr')
+      .map((tr) => tr.find('td').text())
+    expect(names.slice(0, 2)).toEqual(['Visa', 'AmEx'])
+    expect(wrapper.text()).toContain('Sorted by urgency, then nearest payment / closing date')
   })
 })
