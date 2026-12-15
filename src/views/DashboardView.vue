@@ -7,8 +7,10 @@ import {
   closingCell,
   closingDaysLeft,
   closingUrgencyClass,
+  creditUtilizationByCurrency,
   dueCell,
   dueDaysLeft,
+  formatUtilizationLines,
   paymentDueUrgencyClass,
   typeLabel,
 } from '@/composables/useAccountTableFormatters'
@@ -19,10 +21,8 @@ import {
   totalsCheckingCashByCurrency,
   totalsLiquidByCurrency,
   totalsCreditRemainingByCurrency,
-  creditUtilizationPercentByCurrency,
   currencyTotalEntries,
   formatCurrencyTotals,
-  formatUtilizationLines,
 } from '@/composables/useDashboardSummaries'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import SignedAmount from '@/components/SignedAmount.vue'
@@ -37,7 +37,7 @@ const nearestDue = computed(() => nearestPaymentDueAccount(accounts.value))
 const checkingCashLines = computed(() => currencyTotalEntries(totalsCheckingCashByCurrency(accounts.value)))
 const liquidLines = computed(() => currencyTotalEntries(totalsLiquidByCurrency(accounts.value)))
 const creditRemainingLines = computed(() => formatCurrencyTotals(totalsCreditRemainingByCurrency(accounts.value)))
-const utilizationLines = computed(() => formatUtilizationLines(creditUtilizationPercentByCurrency(accounts.value)))
+const utilizationLines = computed(() => formatUtilizationLines(creditUtilizationByCurrency(accounts.value)))
 
 /** Transactions page with this account selected (summary card + last 30 days, ZEN-012). */
 function accountTransactionsLink(a: AccountResponse) {

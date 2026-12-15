@@ -8,6 +8,8 @@ import {
   closingDaysLeft,
   closingUrgencyClass,
   creditUtilization,
+  creditUtilizationByCurrency,
+  formatUtilizationLines,
   daysUntilClosingDay,
   daysUntilPaymentDue,
   dueCell,
@@ -22,7 +24,6 @@ import {
   statementRemaining,
   utilizationCell,
   utilizationClass,
-  utilizationValue,
   withPendingHint,
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
@@ -165,13 +166,12 @@ const creditCurrentBalanceTotal = computed(() =>
   creditAccounts.value.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0),
 )
 const creditPendingTotal = computed(() => creditAccounts.value.reduce((sum, a) => sum + pendingAmount(a), 0))
-const creditLimitTotal = computed(() => creditAccounts.value.reduce((sum, a) => sum + (Number(a.creditLimit) || 0), 0))
-/** Total utilization: owed on all cards ÷ total limit; an overpaid card counts as 0 owed (like the Dashboard). */
-const creditUtilizationTotal = computed(() =>
-  utilizationValue(
-    creditAccounts.value.reduce((sum, a) => sum + Math.min(0, Number(a.currentBalance) || 0), 0),
-    creditLimitTotal.value,
-  ),
+/** Total utilization per currency, computed like the Dashboard tile (#7): cards without a limit are left out. */
+const creditUtilizationTotal = computed(() => creditUtilizationByCurrency(creditAccounts.value))
+/** One currency: its value alone, as in the rows; several: one "12.5% (USD)" line each. */
+const creditUtilizationTotalLines = computed(() => formatUtilizationLines(creditUtilizationTotal.value))
+const creditUtilizationTotalSingle = computed(() =>
+  creditUtilizationTotal.value.size === 1 ? [...creditUtilizationTotal.value.values()][0] : null,
 )
 /** Left to pay on the latest statements of all cards (ZEN-063). */
 const creditRemainingTotal = computed(() =>
@@ -580,8 +580,13 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                       :hint="withPendingHint(creditCurrentBalanceTotal, creditPendingTotal, creditTotalCurrency)"
                     />
                   </td>
-                  <td :class="utilizationClass(creditUtilizationTotal)">
-                    {{ utilizationCell(creditUtilizationTotal) }}
+                  <td v-if="creditUtilizationTotal.size > 1">
+                    <div v-for="line in creditUtilizationTotalLines" :key="line.text" :class="line.cls">
+                      {{ line.text }}
+                    </div>
+                  </td>
+                  <td v-else :class="utilizationClass(creditUtilizationTotalSingle)">
+                    {{ utilizationCell(creditUtilizationTotalSingle) }}
                   </td>
                   <td class="text-end">{{ formatMoney(creditRemainingTotal, creditTotalCurrency) }}</td>
                   <td></td>

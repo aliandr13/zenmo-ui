@@ -4,7 +4,6 @@ import {
   daysUntilPaymentDue,
   formatMoney,
   statementRemaining,
-  utilizationClass,
 } from '@/composables/useAccountTableFormatters'
 
 function pickNearestByDays(
@@ -82,29 +81,6 @@ export function totalsCreditRemainingByCurrency(accounts: AccountResponse[]): Ma
   return m
 }
 
-/**
- * Utilization % per currency: amount owed (from the current balance, which is negative when owed) ÷ credit limit, for
- * CREDIT accounts with a limit > 0. Like what card issuers report; a card in credit counts as 0 owed.
- */
-export function creditUtilizationPercentByCurrency(accounts: AccountResponse[]): Map<string, number> {
-  const agg = new Map<string, { owed: number; limit: number }>()
-  for (const a of accounts) {
-    if (a.type !== 'CREDIT' || a.creditLimit == null || a.creditLimit <= 0) continue
-    const owed = Math.max(0, -(Number(a.currentBalance) || 0))
-    const row = agg.get(a.currency) ?? { owed: 0, limit: 0 }
-    row.owed += owed
-    row.limit += a.creditLimit
-    agg.set(a.currency, row)
-  }
-  const out = new Map<string, number>()
-  for (const [cur, { owed, limit }] of agg) {
-    if (limit > 0) {
-      out.set(cur, Math.min(100, Math.round((owed / limit) * 1000) / 10))
-    }
-  }
-  return out
-}
-
 /** Per-currency totals as `{ currency, total }`, sorted by currency code (for signed/colored display). */
 export function currencyTotalEntries(totals: Map<string, number>): { currency: string; total: number }[] {
   return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) => ({ currency, total }))
@@ -112,19 +88,4 @@ export function currencyTotalEntries(totals: Map<string, number>): { currency: s
 
 export function formatCurrencyTotals(totals: Map<string, number>): string[] {
   return currencyTotalEntries(totals).map(({ currency, total }) => formatMoney(total, currency))
-}
-
-/** One utilization line of the Dashboard, e.g. "12.5% (USD)", with its color class (ZEN-079). */
-export interface UtilizationLine {
-  text: string
-  cls: string
-}
-
-/** Utilization lines sorted by currency code, colored by `utilizationClass` (yellow above 10%, red above 20%). */
-export function formatUtilizationLines(util: Map<string, number>): UtilizationLine[] {
-  const lines: UtilizationLine[] = []
-  for (const [currency, pct] of [...util.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    lines.push({ text: `${pct}% (${currency})`, cls: utilizationClass(pct / 100) })
-  }
-  return lines
 }
