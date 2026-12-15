@@ -7,9 +7,9 @@ import {
   closingCell,
   closingDaysLeft,
   closingUrgencyClass,
+  compareByNeedsAttention,
   creditUtilization,
   daysUntilClosingDay,
-  daysUntilNextDate,
   daysUntilPaymentDue,
   dueCell,
   dueDaysLeft,
@@ -91,10 +91,8 @@ function sortCreditRows(list: AccountResponse[], key: CreditSortKey, dir: SortDi
   return [...list].sort((a, b) => {
     switch (key) {
       case 'nextDate':
-        return (
-          compareNullableNum(daysUntilNextDate(a), daysUntilNextDate(b), dir) ||
-          a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-        )
+        // Default only (no header selects it), always ascending: coloured cards first, then the nearest date.
+        return compareByNeedsAttention(a, b)
       case 'name': {
         const c = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
         return dir === 'asc' ? c : -c
@@ -142,7 +140,7 @@ const savingsAccounts = computed(() => accounts.value.filter((a) => a.type === '
 /** Accounts for the calendar: archived cards are left out, so a closed card's due date doesn't look current. */
 const activeAccounts = computed(() => accounts.value.filter((a) => !a.archived))
 
-/** Default: nearest payment due / closing date first, so accounts that need action are on top. */
+/** Default: cards with a coloured Payment / Closing date first (#20), then the nearest date. */
 const creditSort = ref<{ key: CreditSortKey; dir: SortDir }>({ key: 'nextDate', dir: 'asc' })
 const checkingSort = ref<{ key: SimpleSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
 const savingsSort = ref<{ key: SimpleSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
@@ -465,7 +463,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
             Credit accounts
           </h2>
           <p v-if="creditSort.key === 'nextDate' && creditAccounts.length" class="text-muted small mb-2">
-            Sorted by nearest payment / closing date
+            Sorted by urgency, then nearest payment / closing date
           </p>
           <div v-if="creditAccounts.length" class="table-responsive">
             <table class="table table-striped table-sm table-hover align-middle text-center">

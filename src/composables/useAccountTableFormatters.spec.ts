@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountResponse, StatementResponse } from '@/types/api'
 import {
+  cardUrgency,
   closingUrgencyClass,
+  compareByNeedsAttention,
   isClosingDateQuiet,
   remainingUrgencyClass,
   utilizationClass,
@@ -160,5 +162,88 @@ describe('remainingUrgencyClass (#17)', () => {
 
   it('is uncoloured for a non-credit account', () => {
     expect(remainingUrgencyClass(card({ type: 'CHECKING', lastStatement: owed, paymentDueDay: 13 }))).toBe('')
+  })
+})
+
+describe('cardUrgency / compareByNeedsAttention (#20)', () => {
+  // Today is Dec 11: day 12 is red (1 day), day 13 red (2 days), day 16 yellow (5 days), day 25 uncoloured (14 days).
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 11, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const owed = paidStatement({ paid: 0, remaining: 300, status: 'DUE' })
+  /** A card owing on its statement, due and closing on the given days. */
+  const owing = (name: string, paymentDueDay: number, closingDay: number) =>
+    card({ id: name, name, lastStatement: owed, paymentDueDay, closingDay })
+  /** A quiet card (paid, 5% used): only its closing date could be near, and it is not coloured. */
+  const quiet = (name: string, closingDay: number) => card({ id: name, name, paymentDueDay: 25, closingDay })
+  const order = (...cards: AccountResponse[]) => [...cards].sort(compareByNeedsAttention).map((a) => a.name)
+
+  describe('cardUrgency', () => {
+    it('takes a coloured due date', () => {
+      expect(cardUrgency(owing('A', 13, 25))).toEqual({ level: 'danger', days: 2 })
+    })
+
+    it('takes a coloured closing date', () => {
+      expect(cardUrgency(owing('A', 25, 16))).toEqual({ level: 'warning', days: 5 })
+    })
+
+    it('takes the stronger colour and the nearer coloured date when both are coloured', () => {
+      expect(cardUrgency(owing('A', 16, 13))).toEqual({ level: 'danger', days: 2 })
+      expect(cardUrgency(owing('A', 13, 12))).toEqual({ level: 'danger', days: 1 })
+    })
+
+    it('is null for a quiet card closing soon', () => {
+      expect(cardUrgency(quiet('A', 13))).toBeNull()
+    })
+
+    it('is null when neither date is coloured, whatever the utilization', () => {
+      expect(cardUrgency(owing('A', 25, 26))).toBeNull()
+      expect(cardUrgency({ ...owing('A', 25, 26), currentBalance: -900 })).toBeNull() // 90% used
+    })
+
+    it('is null for a non-credit account', () => {
+      expect(cardUrgency(card({ type: 'CHECKING', lastStatement: owed, paymentDueDay: 13 }))).toBeNull()
+    })
+  })
+
+  describe('compareByNeedsAttention', () => {
+    it('puts a red card before a yellow one', () => {
+      expect(order(owing('Yellow', 16, 25), owing('Red', 13, 25))).toEqual(['Red', 'Yellow'])
+    })
+
+    it('puts a yellow card before a quiet one closing sooner', () => {
+      expect(order(quiet('Quiet', 12), owing('Yellow', 16, 25))).toEqual(['Yellow', 'Quiet'])
+    })
+
+    it('orders red cards by their coloured date, then by name', () => {
+      expect(order(owing('b-later', 13, 25), owing('Zed', 12, 25), owing('Alpha', 13, 25))).toEqual([
+        'Zed',
+        'Alpha',
+        'b-later',
+      ])
+    })
+
+    it('orders a colour by its coloured date, not a nearer uncoloured one', () => {
+      // Paid but 50% used: the due date on the 12th is uncoloured (nothing owed), the closing date on the 16th yellow.
+      const paidHighUse = card({ id: 'Paid', name: 'Paid', currentBalance: -500, paymentDueDay: 12, closingDay: 16 })
+      const closesOn15 = owing('Owing', 25, 15) // yellow, 4 days
+      expect(cardUrgency(paidHighUse)).toEqual({ level: 'warning', days: 5 })
+      expect(order(paidHighUse, closesOn15)).toEqual(['Owing', 'Paid'])
+    })
+
+    it('keeps the nearest-date order for uncoloured cards, no date last, ties by name', () => {
+      const noDates = { ...owing('NoDates', 25, 26), paymentDueDay: undefined, closingDay: undefined }
+      expect(order(noDates, owing('Late', 25, 28), quiet('b-quiet', 13), quiet('A-quiet', 13))).toEqual([
+        'A-quiet',
+        'b-quiet',
+        'Late',
+        'NoDates',
+      ])
+    })
   })
 })

@@ -378,7 +378,57 @@ export function closingUrgencyClass(a: AccountResponse): string {
  */
 export function remainingUrgencyClass(a: AccountResponse): string {
   if (!hasStatementBalanceOwed(a)) return ''
-  return urgencyClass(moreUrgent(paymentDueUrgencyLevel(a), closingUrgencyLevel(a)))
+  return urgencyClass(cardUrgency(a)?.level ?? null)
+}
+
+/**
+ * How urgent a credit card is (#20): the stronger colour of its Payment and Closing cells (red over yellow) and the
+ * days until the nearer of its coloured dates. Null when neither cell is coloured; utilization alone never counts.
+ * Single source for the Remaining colour and the default "needs attention first" order.
+ */
+export function cardUrgency(a: AccountResponse): { level: DateUrgency; days: number } | null {
+  const dates: { level: DateUrgency; days: number }[] = []
+  const dueLevel = paymentDueUrgencyLevel(a)
+  const dueDays = daysUntilPaymentDue(a)
+  if (dueLevel && dueDays != null) dates.push({ level: dueLevel, days: dueDays })
+  const closingLevel = closingUrgencyLevel(a)
+  const closingDays = daysUntilClosingDay(a)
+  if (closingLevel && closingDays != null) dates.push({ level: closingLevel, days: closingDays })
+  if (!dates.length) return null
+  return {
+    level: dates.reduce<DateUrgency | null>((acc, d) => moreUrgent(acc, d.level), null) ?? 'warning',
+    days: Math.min(...dates.map((d) => d.days)),
+  }
+}
+
+/** Sort rank of an urgency: red 0, yellow 1, uncoloured 2. */
+function urgencyRank(u: { level: DateUrgency } | null): number {
+  if (u?.level === 'danger') return 0
+  if (u?.level === 'warning') return 1
+  return 2
+}
+
+/** Ascending numbers with null (no date) last. */
+function compareDays(a: number | null, b: number | null): number {
+  if (a == null && b == null) return 0
+  if (a == null) return 1
+  if (b == null) return -1
+  return a - b
+}
+
+/**
+ * Default order of the Credit accounts table (#20): cards with a coloured Payment / Closing cell first, red before
+ * yellow, then by the nearest coloured date; then the other cards by the nearest payment due / closing date (no date
+ * last); ties by name (A→Z, ignoring case).
+ */
+export function compareByNeedsAttention(a: AccountResponse, b: AccountResponse): number {
+  const ua = cardUrgency(a)
+  const ub = cardUrgency(b)
+  return (
+    urgencyRank(ua) - urgencyRank(ub) ||
+    (ua && ub ? ua.days - ub.days : compareDays(daysUntilNextDate(a), daysUntilNextDate(b))) ||
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+  )
 }
 
 /**
