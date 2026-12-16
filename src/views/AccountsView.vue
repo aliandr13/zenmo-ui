@@ -28,6 +28,7 @@ import {
 } from '@/composables/useAccountTableFormatters'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
+import AmountInput from '@/components/AmountInput.vue'
 import StatementStatusBadges from '@/components/StatementStatusBadges.vue'
 import AccountCalendarCard from '@/components/AccountCalendarCard.vue'
 import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal, BSpinner } from 'bootstrap-vue-next'
@@ -45,7 +46,7 @@ function newAccountForm() {
     creditLimit: undefined as number | undefined,
     paymentDueDay: undefined as number | undefined,
     closingDay: undefined as number | undefined,
-    currentBalance: 0,
+    currentBalance: 0 as number | undefined,
   }
 }
 
@@ -57,7 +58,7 @@ function accountToForm(a: AccountResponse): AccountForm {
     type: a.type,
     currency: a.currency,
     closingDay: a.closingDay as number | undefined,
-    currentBalance: a.currentBalance ?? 0,
+    currentBalance: (a.currentBalance ?? 0) as number | undefined,
     creditLimit: undefined as number | undefined,
     paymentDueDay: undefined as number | undefined,
   }
@@ -365,20 +366,28 @@ function createPayload(f: AccountForm): AccountRequest {
     paymentDueDay: credit ? f.paymentDueDay : undefined,
     closingDay: credit ? f.closingDay : undefined,
     // Credit balances are stored negative (owed); on create the user enters the owed amount as a positive number.
-    currentBalance: credit ? -f.currentBalance : f.currentBalance,
+    currentBalance: credit ? -(f.currentBalance ?? 0) : f.currentBalance,
   }
 }
 
 async function submitAccount() {
   const bal = form.value.currentBalance
-  if (bal == null || Number.isNaN(bal)) {
+  if (bal == null) {
     formError.value = 'Current balance is required'
+    return
+  }
+  if (Number.isNaN(bal)) {
+    formError.value = 'Current balance is not a valid amount'
     return
   }
   if (form.value.type === 'CREDIT') {
     const lim = form.value.creditLimit
-    if (lim == null || Number.isNaN(lim)) {
+    if (lim == null) {
       formError.value = 'Credit limit is required'
+      return
+    }
+    if (Number.isNaN(lim)) {
+      formError.value = 'Credit limit is not a valid amount'
       return
     }
     const due = form.value.paymentDueDay
@@ -774,11 +783,10 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                 <BFormInput id="acc-currency" v-model="form.currency" maxlength="3" required />
               </BFormGroup>
               <BFormGroup label="Current balance *" label-for="acc-balance" class="mb-3">
-                <input
+                <AmountInput
                   id="acc-balance"
-                  v-model.number="form.currentBalance"
-                  type="number"
-                  step="0.01"
+                  v-model="form.currentBalance"
+                  :currency="form.currency"
                   required
                   class="form-control"
                 />
@@ -790,11 +798,10 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                 </div>
               </BFormGroup>
               <BFormGroup v-if="form.type === 'CREDIT'" label="Credit limit *" label-for="acc-limit" class="mb-3">
-                <input
+                <AmountInput
                   id="acc-limit"
-                  v-model.number="form.creditLimit"
-                  type="number"
-                  step="0.01"
+                  v-model="form.creditLimit"
+                  :currency="form.currency"
                   required
                   class="form-control"
                 />

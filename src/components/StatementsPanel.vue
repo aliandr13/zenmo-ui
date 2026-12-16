@@ -16,6 +16,7 @@ import {
   statementStatusVariant,
 } from '@/composables/useAccountTableFormatters'
 import ErrorAlert from '@/components/ErrorAlert.vue'
+import AmountInput from '@/components/AmountInput.vue'
 
 /**
  * Statements of a credit card (ZEN-063), inside the account summary card: a prompt when the latest closed period has
@@ -170,9 +171,8 @@ function validate(): string {
   if (!f.dueDate) return 'Due date is required'
   if (f.closingDate > todayIso()) return 'Closing date must not be in the future'
   if (f.dueDate < f.closingDate) return 'Due date must not be before the closing date'
-  if (f.balance == null || (f.balance as unknown) === '' || Number.isNaN(Number(f.balance))) {
-    return 'Statement balance is required'
-  }
+  if (f.balance == null) return 'Statement balance is required'
+  if (Number.isNaN(f.balance)) return 'Statement balance is not a valid amount'
   return ''
 }
 
@@ -263,11 +263,10 @@ async function remove(s: StatementResponse) {
         </div>
         <div class="col-12 col-sm-4">
           <label for="stmt-balance" class="form-label small mb-1">Statement balance *</label>
-          <input
+          <AmountInput
             id="stmt-balance"
-            v-model.number="form.balance"
-            type="number"
-            step="0.01"
+            v-model="form.balance"
+            :currency="account.currency"
             class="form-control form-control-sm"
             required
           />
