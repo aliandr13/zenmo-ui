@@ -7,19 +7,20 @@ import {
   formatMoney,
   hasStatementBalanceOwed,
   isClosingDateQuiet,
+  loanNextPayment,
   moreUrgent,
   statementRemaining,
   type DateUrgency,
 } from '@/composables/useAccountTableFormatters'
 
-/** One credit-card date on the calendar: a payment due day or a statement closing day of an account. */
+/** One date on the calendar: a card's payment due or statement closing day, or a loan's payment due day (#22). */
 export interface CalendarEvent {
   accountId: string
   accountName: string
   kind: 'due' | 'closing'
   /** Red/yellow exactly as in the account tables; null for a plain (not urgent, or past) date. */
   urgency: DateUrgency | null
-  /** Tooltip / list text, e.g. "Chase — payment due · $1,234.56" or "Amex — closing". */
+  /** Tooltip / list text, e.g. "Chase — payment due · $1,234.56", "Amex — closing" or "Car loan — loan payment". */
   label: string
 }
 
@@ -56,7 +57,12 @@ export function monthTitle(year: number, month: number): string {
  * statement balance left to pay, a closing date only when it is not quiet (`isClosingDateQuiet`); past dates are never
  * urgent. The remaining amount is shown on the next due date only.
  */
-function eventsByDay(accounts: AccountResponse[], year: number, month: number): Map<number, CalendarEvent[]> {
+function eventsByDay(
+  accounts: AccountResponse[],
+  year: number,
+  month: number,
+  loanLastPaymentDates?: ReadonlyMap<string, string | null>,
+): Map<number, CalendarEvent[]> {
   const byDay = new Map<number, CalendarEvent[]>()
   const add = (day: number, event: CalendarEvent) => {
     const list = byDay.get(day)
@@ -65,6 +71,11 @@ function eventsByDay(accounts: AccountResponse[], year: number, month: number): 
   }
 
   for (const a of accounts) {
+    if (a.type === 'LOAN') {
+      const event = loanEvent(a, year, month, loanLastPaymentDates?.get(a.id))
+      if (event) add(event.day, event.event)
+      continue
+    }
     if (a.type !== 'CREDIT') continue
     if (a.paymentDueDay != null) {
       const day = dayOfMonthIn(year, month, a.paymentDueDay)
@@ -100,11 +111,52 @@ function eventsByDay(accounts: AccountResponse[], year: number, month: number): 
 }
 
 /**
- * Weeks (Monday first) of the given month for the calendar card, each a row of 7 days, padded with the days of the
- * neighbouring months. `month` is 0-based.
+ * A loan's payment due day in the given month, like the Loans table (`loanNextPayment`): the next payment has the
+ * monthly payment amount and the urgency colours; a coming due date already covered by a payment says "paid"; other
+ * dates are plain. None before the loan's start date, without a due day, or once the loan is paid off.
  */
-export function buildCalendarMonth(accounts: AccountResponse[], year: number, month: number): CalendarDay[][] {
-  const events = eventsByDay(accounts, year, month)
+function loanEvent(
+  a: AccountResponse,
+  year: number,
+  month: number,
+  lastPaymentDate: string | null | undefined,
+): { day: number; event: CalendarEvent } | null {
+  const next = loanNextPayment(a, lastPaymentDate)
+  if (!next || a.paymentDueDay == null) return null
+  const day = dayOfMonthIn(year, month, a.paymentDueDay)
+  const date = new Date(year, month, day)
+  if (a.loanStartDate) {
+    const [y, m, d] = a.loanStartDate.split('-').map(Number)
+    if (date < new Date(y!, m! - 1, d!)) return null
+  }
+  const days = daysFromToday(date)
+  const isNext = days === next.days
+  const amount = isNext && a.monthlyPayment ? ` · ${formatMoney(a.monthlyPayment, a.currency)}` : ''
+  const paid = days >= 0 && days < next.days ? ' · paid' : ''
+  return {
+    day,
+    event: {
+      accountId: a.id,
+      accountName: a.name,
+      kind: 'due',
+      urgency: isNext ? dateUrgencyLevel(days) : null,
+      label: `${a.name} — loan payment${amount}${paid}`,
+    },
+  }
+}
+
+/**
+ * Weeks (Monday first) of the given month for the calendar card, each a row of 7 days, padded with the days of the
+ * neighbouring months. `month` is 0-based. `loanLastPaymentDates`: each loan's newest payment date (see
+ * `loanNextPayment`).
+ */
+export function buildCalendarMonth(
+  accounts: AccountResponse[],
+  year: number,
+  month: number,
+  loanLastPaymentDates?: ReadonlyMap<string, string | null>,
+): CalendarDay[][] {
+  const events = eventsByDay(accounts, year, month, loanLastPaymentDates)
   // getDay(): 0 = Sunday … 6 = Saturday → offset from Monday 0 … 6.
   const leading = (new Date(year, month, 1).getDay() + 6) % 7
   const lastDay = new Date(year, month + 1, 0).getDate()

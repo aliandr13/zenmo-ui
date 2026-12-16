@@ -49,3 +49,61 @@ describe('buildCalendarMonth — closing days (ZEN-079)', () => {
     expect(closingUrgency(card({ currentBalance: -300 }))).toBe('danger')
   })
 })
+
+describe('buildCalendarMonth — loan payment days (#22)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 14, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function loan(overrides: Partial<AccountResponse> = {}): AccountResponse {
+    return {
+      id: 'car',
+      name: 'Car loan',
+      type: 'LOAN',
+      currency: 'USD',
+      currentBalance: -3929.93,
+      paymentDueDay: 16,
+      archived: false,
+      createdAt: '2024-03-16T00:00:00Z',
+      loanAmount: 32159.3,
+      loanStartDate: '2024-03-16',
+      monthlyPayment: 545.86,
+      loanPrincipalPaid: 28229.37,
+      loanInterestPaid: 2746.42,
+      ...overrides,
+    }
+  }
+
+  /** Events of the given month as `day: label (urgency)`. */
+  function events(a: AccountResponse, year: number, month: number, lastPayment?: string | null) {
+    const dates = lastPayment === undefined ? undefined : new Map([[a.id, lastPayment]])
+    return buildCalendarMonth([a], year, month, dates)
+      .flat()
+      .filter((d) => d.inMonth)
+      .flatMap((d) => d.events.map((e) => `${d.day}: ${e.label} (${e.urgency})`))
+  }
+
+  it('shows the next payment with its amount, coloured like the Loans table', () => {
+    expect(events(loan(), 2026, 11, null)).toEqual(['16: Car loan — loan payment · $545.86 (danger)'])
+    expect(events(loan(), 2027, 0, null)).toEqual(['16: Car loan — loan payment (null)'])
+  })
+
+  it("marks this month's date paid once the payment is in, and moves the amount to next month's", () => {
+    expect(events(loan(), 2026, 11, '2026-12-13')).toEqual(['16: Car loan — loan payment · paid (null)'])
+    expect(events(loan(), 2027, 0, '2026-12-13')).toEqual(['16: Car loan — loan payment · $545.86 (null)'])
+  })
+
+  it('keeps past dates plain', () => {
+    expect(events(loan(), 2026, 10, null)).toEqual(['16: Car loan — loan payment (null)'])
+  })
+
+  it('shows nothing before the start date, without a due day, or once paid off', () => {
+    expect(events(loan(), 2024, 1)).toEqual([])
+    expect(events(loan({ paymentDueDay: undefined }), 2026, 11)).toEqual([])
+    expect(events(loan({ currentBalance: 0 }), 2026, 11)).toEqual([])
+  })
+})

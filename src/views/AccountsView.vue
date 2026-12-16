@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listAccounts, getAccount, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
+import { listLoanPayments } from '@/api/loanPayments'
 import type { AccountPatchRequest, AccountRequest, AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
@@ -15,6 +16,13 @@ import {
   dueCell,
   dueDaysLeft,
   formatMoney,
+  formatPercent,
+  loanNextPayment,
+  loanNextPaymentCell,
+  loanNextPaymentDaysLeft,
+  loanNextPaymentUrgencyClass,
+  loanPaidPercent,
+  loanRemaining,
   paymentDueUrgencyClass,
   pendingAmount,
   remainingCell,
@@ -47,6 +55,9 @@ function newAccountForm() {
     paymentDueDay: undefined as number | undefined,
     closingDay: undefined as number | undefined,
     currentBalance: 0 as number | undefined,
+    loanAmount: undefined as number | undefined,
+    loanStartDate: '',
+    monthlyPayment: undefined as number | undefined,
   }
 }
 
@@ -61,10 +72,19 @@ function accountToForm(a: AccountResponse): AccountForm {
     currentBalance: (a.currentBalance ?? 0) as number | undefined,
     creditLimit: undefined as number | undefined,
     paymentDueDay: undefined as number | undefined,
+    loanAmount: undefined as number | undefined,
+    loanStartDate: '',
+    monthlyPayment: undefined as number | undefined,
   }
   if (a.type === 'CREDIT') {
     row.creditLimit = a.creditLimit
     row.paymentDueDay = a.paymentDueDay
+  }
+  if (a.type === 'LOAN') {
+    row.paymentDueDay = a.paymentDueDay
+    row.loanAmount = a.loanAmount ?? undefined
+    row.loanStartDate = a.loanStartDate ?? ''
+    row.monthlyPayment = a.monthlyPayment ?? undefined
   }
   return row
 }
@@ -80,6 +100,7 @@ type CreditSortKey =
   | 'paymentDueDay'
   | 'closingDay'
 type SimpleSortKey = 'name' | 'currentBalance' | 'pending'
+type LoanSortKey = 'name' | 'remaining' | 'paidPercent' | 'principalPaid' | 'interestPaid' | 'paymentDueDay'
 
 function compareNullableNum(a: number | undefined | null, b: number | undefined | null, dir: SortDir): number {
   const na = a == null || Number.isNaN(Number(a)) ? null : Number(a)
@@ -136,6 +157,32 @@ function sortSimpleRows(list: AccountResponse[], key: SimpleSortKey, dir: SortDi
   })
 }
 
+function sortLoanRows(
+  list: AccountResponse[],
+  key: LoanSortKey,
+  dir: SortDir,
+  nextDays: (a: AccountResponse) => number | null,
+): AccountResponse[] {
+  return [...list].sort((a, b) => {
+    switch (key) {
+      case 'name': {
+        const c = compareNames(a, b)
+        return dir === 'asc' ? c : -c
+      }
+      case 'remaining':
+        return compareNullableNum(loanRemaining(a), loanRemaining(b), dir) || compareNames(a, b)
+      case 'paidPercent':
+        return compareNullableNum(loanPaidPercent(a), loanPaidPercent(b), dir) || compareNames(a, b)
+      case 'principalPaid':
+        return compareNullableNum(a.loanPrincipalPaid, b.loanPrincipalPaid, dir) || compareNames(a, b)
+      case 'interestPaid':
+        return compareNullableNum(a.loanInterestPaid, b.loanInterestPaid, dir) || compareNames(a, b)
+      case 'paymentDueDay':
+        return compareNullableNum(nextDays(a), nextDays(b), dir) || compareNames(a, b)
+    }
+  })
+}
+
 function ariaSortFor(activeKey: string, key: string, dir: SortDir): 'ascending' | 'descending' | undefined {
   if (activeKey !== key) return undefined
   return dir === 'asc' ? 'ascending' : 'descending'
@@ -145,6 +192,7 @@ const accounts = ref<AccountResponse[]>([])
 const creditAccounts = computed(() => accounts.value.filter((a) => a.type === 'CREDIT'))
 const checkingAndCashAccounts = computed(() => accounts.value.filter((a) => a.type === 'CHECKING' || a.type === 'CASH'))
 const savingsAccounts = computed(() => accounts.value.filter((a) => a.type === 'SAVINGS'))
+const loanAccounts = computed(() => accounts.value.filter((a) => a.type === 'LOAN'))
 /** Accounts for the calendar: archived cards are left out, so a closed card's due date doesn't look current. */
 const activeAccounts = computed(() => accounts.value.filter((a) => !a.archived))
 
@@ -152,6 +200,7 @@ const activeAccounts = computed(() => accounts.value.filter((a) => !a.archived))
 const creditSort = ref<{ key: CreditSortKey; dir: SortDir }>({ key: 'needsAttention', dir: 'asc' })
 const checkingSort = ref<{ key: SimpleSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
 const savingsSort = ref<{ key: SimpleSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
+const loanSort = ref<{ key: LoanSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
 
 const sortedCreditAccounts = computed(() =>
   sortCreditRows(creditAccounts.value, creditSort.value.key, creditSort.value.dir),
@@ -188,6 +237,57 @@ const savingsCurrentBalanceTotal = computed(() =>
   savingsAccounts.value.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0),
 )
 const savingsPendingTotal = computed(() => savingsAccounts.value.reduce((sum, a) => sum + pendingAmount(a), 0))
+/**
+ * Date of each loan's newest payment (pending included; null without payments), which decides whether this month is
+ * already paid (see `loanNextPayment`). A loan whose history couldn't be loaded is missing: its next payment is then
+ * this month's due date.
+ */
+const loanLastPaymentDates = ref(new Map<string, string | null>())
+
+/** Next payment of a loan in the table, or null (no due day, paid off). */
+function nextLoanPayment(a: AccountResponse) {
+  return loanNextPayment(a, loanLastPaymentDates.value.get(a.id))
+}
+
+/** Loads the newest payment date of every loan; a failure only leaves that loan out (logged). */
+async function loadLoanPaymentDates(loans: AccountResponse[]) {
+  const results = await Promise.allSettled(loans.map((a) => listLoanPayments(a.id)))
+  const dates = new Map<string, string | null>()
+  results.forEach((r, i) => {
+    // Newest first.
+    if (r.status === 'fulfilled') dates.set(loans[i]!.id, r.value[0]?.paymentDate ?? null)
+    else console.error('Could not load the payments of a loan', r.reason)
+  })
+  loanLastPaymentDates.value = dates
+}
+
+const sortedLoanAccounts = computed(() =>
+  sortLoanRows(loanAccounts.value, loanSort.value.key, loanSort.value.dir, (a) => nextLoanPayment(a)?.days ?? null),
+)
+/** Loans in one currency (amounts can't be added up otherwise): totals of the Loans table, null when mixed. */
+const loanTotals = computed(() => {
+  const list = loanAccounts.value
+  if (list.length < 2 || list.some((a) => a.currency !== list[0]!.currency)) return null
+  const sum = (f: (a: AccountResponse) => number | null | undefined) =>
+    list.reduce((total, a) => total + (Number(f(a)) || 0), 0)
+  const amount = sum((a) => a.loanAmount)
+  const principal = sum((a) => a.loanPrincipalPaid)
+  return {
+    currency: list[0]!.currency,
+    remaining: sum(loanRemaining),
+    paidPercent: amount > 0 ? (principal / amount) * 100 : undefined,
+    principal,
+    interest: sum((a) => a.loanInterestPaid),
+  }
+})
+
+function toggleLoanSort(key: LoanSortKey) {
+  if (loanSort.value.key === key) {
+    loanSort.value = { key, dir: loanSort.value.dir === 'asc' ? 'desc' : 'asc' }
+  } else {
+    loanSort.value = { key, dir: 'asc' }
+  }
+}
 
 function toggleCreditSort(key: CreditSortKey) {
   if (creditSort.value.key === key) {
@@ -238,7 +338,8 @@ function numberChanged(value: number | undefined, original: number | undefined):
 /**
  * ZEN-047: the PATCH body for an edit, with only the fields the user changed. A field left out keeps its stored value
  * on the server, so e.g. a transaction posted while the form is open isn't overwritten by the balance the form loaded.
- * Credit fields are only sent for a credit account; leaving CREDIT makes the server clear them.
+ * Credit fields are only sent for a credit account; leaving CREDIT makes the server clear them. Loan fields only for a
+ * loan, whose type can't change.
  */
 function buildPatch(f: AccountForm, orig: AccountForm): AccountPatchRequest {
   const patch: AccountPatchRequest = {}
@@ -250,6 +351,12 @@ function buildPatch(f: AccountForm, orig: AccountForm): AccountPatchRequest {
     if (numberChanged(f.creditLimit, orig.creditLimit)) patch.creditLimit = f.creditLimit
     if (numberChanged(f.paymentDueDay, orig.paymentDueDay)) patch.paymentDueDay = f.paymentDueDay
     if (numberChanged(f.closingDay, orig.closingDay)) patch.closingDay = f.closingDay
+  }
+  if (f.type === 'LOAN') {
+    if (numberChanged(f.paymentDueDay, orig.paymentDueDay)) patch.paymentDueDay = f.paymentDueDay
+    if (numberChanged(f.loanAmount, orig.loanAmount)) patch.loanAmount = f.loanAmount
+    if (f.loanStartDate !== orig.loanStartDate) patch.loanStartDate = f.loanStartDate
+    if (numberChanged(f.monthlyPayment, orig.monthlyPayment)) patch.monthlyPayment = f.monthlyPayment
   }
   return patch
 }
@@ -265,6 +372,8 @@ async function load() {
   error.value = ''
   try {
     accounts.value = await listAccounts()
+    const loans = accounts.value.filter((a) => a.type === 'LOAN')
+    if (loans.length) await loadLoanPaymentDates(loans)
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Failed to load'
   } finally {
@@ -357,6 +466,18 @@ function closeAccountForm() {
 
 /** The POST body for a new account. */
 function createPayload(f: AccountForm): AccountRequest {
+  if (f.type === 'LOAN') {
+    // The server starts a loan's balance at −loanAmount.
+    return {
+      name: f.name,
+      type: f.type,
+      currency: f.currency,
+      loanAmount: f.loanAmount,
+      loanStartDate: f.loanStartDate,
+      monthlyPayment: isEmptyNumber(f.monthlyPayment) ? undefined : f.monthlyPayment,
+      paymentDueDay: isEmptyNumber(f.paymentDueDay) ? undefined : f.paymentDueDay,
+    }
+  }
   const credit = f.type === 'CREDIT'
   return {
     name: f.name,
@@ -370,13 +491,45 @@ function createPayload(f: AccountForm): AccountRequest {
   }
 }
 
+/** A day of the month, 1–31: a whole number (the input accepts decimals like 15.5, which the server rejects). */
+function isDayOfMonth(n: number | undefined): boolean {
+  return Number.isInteger(n) && n! >= 1 && n! <= 31
+}
+
+/** Validation of a loan's fields; '' when they are fine. A loan's balance is not entered (it follows its payments). */
+function loanFormError(f: AccountForm, orig: AccountForm | null): string {
+  if (f.loanAmount == null) return 'Loan amount is required'
+  if (Number.isNaN(f.loanAmount)) return 'Loan amount is not a valid amount'
+  if (f.loanAmount <= 0) return 'Loan amount must be more than 0'
+  if (!f.loanStartDate) return 'Start date is required'
+  // AmountInput gives NaN for text that doesn't parse: an error, not an empty field (isEmptyNumber counts NaN as empty).
+  if (Number.isNaN(f.monthlyPayment)) return 'Monthly payment is not a valid amount'
+  if (isEmptyNumber(f.monthlyPayment)) {
+    // The server keeps the stored value for a missing one (PATCH null = keep), so clearing would silently do nothing.
+    if (orig && !isEmptyNumber(orig.monthlyPayment)) return 'Monthly payment can be changed but not removed'
+  } else if (Number(f.monthlyPayment) <= 0) {
+    return 'Monthly payment must be more than 0'
+  }
+  const due = f.paymentDueDay
+  if (isEmptyNumber(due)) {
+    if (orig && !isEmptyNumber(orig.paymentDueDay)) return 'Payment due day can be changed but not removed'
+  } else if (!isDayOfMonth(due)) {
+    return 'Payment due day must be a whole number between 1 and 31'
+  }
+  return ''
+}
+
 async function submitAccount() {
+  if (form.value.type === 'LOAN') {
+    formError.value = loanFormError(form.value, editingAccountId.value ? originalForm.value : null)
+    if (formError.value) return
+  }
   const bal = form.value.currentBalance
-  if (bal == null) {
+  if (form.value.type !== 'LOAN' && bal == null) {
     formError.value = 'Current balance is required'
     return
   }
-  if (Number.isNaN(bal)) {
+  if (form.value.type !== 'LOAN' && Number.isNaN(bal)) {
     formError.value = 'Current balance is not a valid amount'
     return
   }
@@ -391,13 +544,13 @@ async function submitAccount() {
       return
     }
     const due = form.value.paymentDueDay
-    if (due == null || Number.isNaN(due) || due < 1 || due > 31) {
-      formError.value = 'Payment due day must be between 1 and 31'
+    if (!isDayOfMonth(due)) {
+      formError.value = 'Payment due day must be a whole number between 1 and 31'
       return
     }
     const d = form.value.closingDay
-    if (d == null || Number.isNaN(d) || d < 1 || d > 31) {
-      formError.value = 'Closing day must be between 1 and 31'
+    if (!isDayOfMonth(d)) {
+      formError.value = 'Closing day must be a whole number between 1 and 31'
       return
     }
   }
@@ -608,6 +761,110 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
           <p v-else class="text-muted">No credit accounts.</p>
         </section>
 
+        <section v-if="loanAccounts.length" class="mb-4">
+          <h2 class="h4">Loans</h2>
+          <div class="table-responsive">
+            <table class="table table-striped table-sm table-hover align-middle text-center loans-table">
+              <thead>
+                <tr>
+                  <th scope="col" :aria-sort="ariaSortFor(loanSort.key, 'name', loanSort.dir)">
+                    <button type="button" class="sortable-th" @click="toggleLoanSort('name')">
+                      Name
+                      <span v-if="loanSort.key === 'name'" class="sort-indicator" aria-hidden="true">
+                        {{ loanSort.dir === 'asc' ? '▲' : '▼' }}
+                      </span>
+                    </button>
+                  </th>
+                  <th scope="col" :aria-sort="ariaSortFor(loanSort.key, 'remaining', loanSort.dir)">
+                    <button type="button" class="sortable-th" @click="toggleLoanSort('remaining')">
+                      Remaining
+                      <span v-if="loanSort.key === 'remaining'" class="sort-indicator" aria-hidden="true">
+                        {{ loanSort.dir === 'asc' ? '▲' : '▼' }}
+                      </span>
+                    </button>
+                  </th>
+                  <th scope="col" :aria-sort="ariaSortFor(loanSort.key, 'paidPercent', loanSort.dir)">
+                    <button type="button" class="sortable-th" @click="toggleLoanSort('paidPercent')">
+                      Paid
+                      <span v-if="loanSort.key === 'paidPercent'" class="sort-indicator" aria-hidden="true">
+                        {{ loanSort.dir === 'asc' ? '▲' : '▼' }}
+                      </span>
+                    </button>
+                  </th>
+                  <th scope="col" :aria-sort="ariaSortFor(loanSort.key, 'principalPaid', loanSort.dir)">
+                    <button type="button" class="sortable-th" @click="toggleLoanSort('principalPaid')">
+                      Principal paid
+                      <span v-if="loanSort.key === 'principalPaid'" class="sort-indicator" aria-hidden="true">
+                        {{ loanSort.dir === 'asc' ? '▲' : '▼' }}
+                      </span>
+                    </button>
+                  </th>
+                  <th scope="col" :aria-sort="ariaSortFor(loanSort.key, 'interestPaid', loanSort.dir)">
+                    <button type="button" class="sortable-th" @click="toggleLoanSort('interestPaid')">
+                      Interest paid
+                      <span v-if="loanSort.key === 'interestPaid'" class="sort-indicator" aria-hidden="true">
+                        {{ loanSort.dir === 'asc' ? '▲' : '▼' }}
+                      </span>
+                    </button>
+                  </th>
+                  <th scope="col" :aria-sort="ariaSortFor(loanSort.key, 'paymentDueDay', loanSort.dir)">
+                    <button type="button" class="sortable-th" @click="toggleLoanSort('paymentDueDay')">
+                      Next payment
+                      <span v-if="loanSort.key === 'paymentDueDay'" class="sort-indicator" aria-hidden="true">
+                        {{ loanSort.dir === 'asc' ? '▲' : '▼' }}
+                      </span>
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="a in sortedLoanAccounts"
+                  :key="a.id"
+                  class="account-table-row"
+                  :class="{ 'table-active': selectedAccountId === a.id }"
+                  title="Show payments"
+                  @click="showTransactions(a)"
+                >
+                  <td>{{ a.name }}</td>
+                  <td class="text-end">{{ formatMoney(loanRemaining(a), a.currency) }}</td>
+                  <td>
+                    <div class="d-flex align-items-center gap-2">
+                      <div
+                        class="progress flex-grow-1 loan-progress"
+                        role="progressbar"
+                        :aria-label="`${a.name} paid off`"
+                        :aria-valuenow="loanPaidPercent(a) ?? 0"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                      >
+                        <div class="progress-bar bg-success" :style="{ width: `${loanPaidPercent(a) ?? 0}%` }"></div>
+                      </div>
+                      <span class="text-nowrap">{{ formatPercent(loanPaidPercent(a)) }}</span>
+                    </div>
+                  </td>
+                  <td class="text-end">{{ formatMoney(a.loanPrincipalPaid ?? undefined, a.currency) }}</td>
+                  <td class="text-end">{{ formatMoney(a.loanInterestPaid ?? undefined, a.currency) }}</td>
+                  <td
+                    :class="loanNextPaymentUrgencyClass(nextLoanPayment(a))"
+                    :title="loanNextPaymentDaysLeft(nextLoanPayment(a))"
+                  >
+                    {{ loanNextPaymentCell(nextLoanPayment(a), isNarrowViewport) }}
+                  </td>
+                </tr>
+                <tr v-if="loanTotals" class="fw-semibold table-group-divider">
+                  <th scope="row">Total</th>
+                  <td class="text-end">{{ formatMoney(loanTotals.remaining, loanTotals.currency) }}</td>
+                  <td>{{ formatPercent(loanTotals.paidPercent) }}</td>
+                  <td class="text-end">{{ formatMoney(loanTotals.principal, loanTotals.currency) }}</td>
+                  <td class="text-end">{{ formatMoney(loanTotals.interest, loanTotals.currency) }}</td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <div class="cash-savings-layout mb-4">
           <section class="cash-checking">
             <h2 class="h4">Checking &amp; cash</h2>
@@ -683,7 +940,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
             <p v-else class="text-muted">No checking or cash accounts.</p>
           </section>
           <div class="cash-calendar">
-            <AccountCalendarCard :accounts="activeAccounts" />
+            <AccountCalendarCard :accounts="activeAccounts" :loan-last-payment-dates="loanLastPaymentDates" />
           </div>
           <section class="cash-savings">
             <h2 class="h4">Savings</h2>
@@ -774,7 +1031,11 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   <option value="CHECKING">Checking</option>
                   <option value="CASH">Cash</option>
                   <option value="SAVINGS">Savings</option>
+                  <option value="LOAN">Loan</option>
                 </select>
+                <div v-if="editingAccountId && form.type === 'LOAN'" class="form-text">
+                  A loan stays a loan: its balance follows its payments.
+                </div>
               </BFormGroup>
               <BFormGroup label="Name" label-for="acc-name" class="mb-3">
                 <BFormInput id="acc-name" v-model="form.name" required />
@@ -782,7 +1043,48 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
               <BFormGroup label="Currency (3 letters)" label-for="acc-currency" class="mb-3">
                 <BFormInput id="acc-currency" v-model="form.currency" maxlength="3" required />
               </BFormGroup>
-              <BFormGroup label="Current balance *" label-for="acc-balance" class="mb-3">
+              <template v-if="form.type === 'LOAN'">
+                <BFormGroup label="Loan amount *" label-for="acc-loan-amount" class="mb-3">
+                  <AmountInput
+                    id="acc-loan-amount"
+                    v-model="form.loanAmount"
+                    :currency="form.currency"
+                    required
+                    class="form-control"
+                  />
+                  <div class="form-text">
+                    {{
+                      editingAccountId
+                        ? 'Changing it moves what is left to pay by the difference.'
+                        : 'The amount borrowed; what is left to pay starts at this amount.'
+                    }}
+                  </div>
+                </BFormGroup>
+                <BFormGroup label="Start date *" label-for="acc-loan-start" class="mb-3">
+                  <input id="acc-loan-start" v-model="form.loanStartDate" type="date" required class="form-control" />
+                </BFormGroup>
+                <BFormGroup label="Monthly payment" label-for="acc-loan-monthly" class="mb-3">
+                  <AmountInput
+                    id="acc-loan-monthly"
+                    v-model="form.monthlyPayment"
+                    :currency="form.currency"
+                    class="form-control"
+                  />
+                  <div class="form-text">Prefills new payments.</div>
+                </BFormGroup>
+                <BFormGroup label="Payment due date (day 1–31)" label-for="acc-loan-due" class="mb-3">
+                  <input
+                    id="acc-loan-due"
+                    v-model.number="form.paymentDueDay"
+                    type="number"
+                    min="1"
+                    max="31"
+                    placeholder="e.g. 16"
+                    class="form-control"
+                  />
+                </BFormGroup>
+              </template>
+              <BFormGroup v-else label="Current balance *" label-for="acc-balance" class="mb-3">
                 <AmountInput
                   id="acc-balance"
                   v-model="form.currentBalance"
@@ -923,6 +1225,10 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
 }
 .account-table-row {
   cursor: pointer;
+}
+.loan-progress {
+  min-width: 4rem;
+  height: 0.5rem;
 }
 .account-compact-table-wrap {
   max-width: min(28rem, 100%);

@@ -248,3 +248,111 @@ describe('TransactionsView — amount validation (#26)', () => {
     )
   })
 })
+
+describe('TransactionsView — loans (#22)', () => {
+  const LOAN: AccountResponse = {
+    id: 'car',
+    name: 'Car loan',
+    type: 'LOAN',
+    currency: 'USD',
+    currentBalance: -3929.93,
+    archived: false,
+    createdAt: '2024-03-16T00:00:00Z',
+    loanAmount: 32159.3,
+    loanStartDate: '2024-03-16',
+    monthlyPayment: 545.86,
+    loanPrincipalPaid: 28229.37,
+    loanInterestPaid: 2746.42,
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 15, 12))
+    accountsApi.mockResolvedValue([...ACCOUNTS, LOAN])
+    categoriesApi.mockResolvedValue([])
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** The summary card's props (the card is stubbed), or undefined when no account is selected. */
+  function summaryProps(wrapper: Awaited<ReturnType<typeof mountView>>) {
+    const card = wrapper.findComponent({ name: 'AccountSummaryCard' })
+    return card.exists() ? (card.props() as { account: AccountResponse; loanEditRequest: unknown }) : undefined
+  }
+
+  it.each([
+    ['the outgoing leg of the paying account', { accountId: 'chase', transferId: 't-1', counterpartAccountId: 'car' }],
+    ['the interest part on the loan', { accountId: 'car', amount: -25.12 }],
+    ['the payment part on the loan', { accountId: 'car', amount: 545.86 }],
+  ])('a click on %s shows the loan with the payment form, not the transaction form', async (_, overrides) => {
+    txnsApi.mockResolvedValue(page([txn('Loan payment', '2026-12-14', { loanPaymentId: 'pay-1', ...overrides })]))
+    const wrapper = await mountView()
+
+    await wrapper.get('tr.txn-table-row').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.transaction-form').exists()).toBe(false)
+    const props = summaryProps(wrapper)
+    expect(props?.account.id).toBe('car')
+    expect(props?.loanEditRequest).toEqual({ paymentId: 'pay-1', loanId: 'car' })
+  })
+
+  it('ignores a loan payment row while a save is running, so a failed save shows its error', async () => {
+    txnsApi.mockResolvedValue(
+      page([
+        txn('Coffee', '2026-12-14'),
+        txn('Loan interest', '2026-12-14', { loanPaymentId: 'pay-1', accountId: 'car', amount: -25.12 }),
+      ]),
+    )
+    let failSave!: (e: Error) => void
+    vi.mocked(updateTransaction).mockReset()
+    vi.mocked(updateTransaction).mockReturnValue(
+      new Promise((_, reject) => {
+        failSave = reject
+      }),
+    )
+    const wrapper = await mountView()
+    const [coffee, loanRow] = wrapper.findAll('tr.txn-table-row')
+    await coffee!.trigger('click')
+    await wrapper.get('form.transaction-form').trigger('submit')
+
+    await loanRow!.trigger('click')
+    await flushPromises()
+    expect(summaryProps(wrapper)).toBeUndefined()
+    expect(wrapper.find('form.transaction-form').exists()).toBe(true)
+
+    failSave(new Error('Account not found'))
+    await flushPromises()
+    expect(wrapper.get('form.transaction-form').text()).toContain('Account not found')
+  })
+
+  it('drops the payment request when another account is selected', async () => {
+    txnsApi.mockResolvedValue(page([txn('Loan interest', '2026-12-14', { loanPaymentId: 'pay-1', accountId: 'car' })]))
+    const wrapper = await mountView()
+    await wrapper.get('tr.txn-table-row').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('select[aria-label="Filter by account"]').setValue('chase')
+    await flushPromises()
+
+    expect(summaryProps(wrapper)?.loanEditRequest).toBeNull()
+  })
+
+  it('leaves loans out of the transaction and transfer account choices', async () => {
+    txnsApi.mockResolvedValue(page([]))
+    const wrapper = await mountView()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Add transaction')!
+      .trigger('click')
+    await flushPromises()
+
+    const options = (selector: string) => wrapper.findAll(`${selector} option`).map((o) => o.text())
+    expect(options('#txn-account')).not.toContain('Car loan - Loan')
+    await wrapper.get('#txn-kind-transfer').setValue(true)
+    await wrapper.get('#txn-from-account').setValue('chase')
+    expect(options('#txn-from-account')).not.toContain('Car loan - Loan')
+    expect(options('#txn-to-account')).not.toContain('Car loan - Loan')
+  })
+})
