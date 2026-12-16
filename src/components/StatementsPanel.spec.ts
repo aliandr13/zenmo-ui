@@ -185,6 +185,43 @@ describe('StatementsPanel', () => {
       expect(listApi).not.toHaveBeenCalled()
     })
 
+    it('saves the result of an = expression in the balance', async () => {
+      suggestionApi.mockResolvedValue({ closingDate: '2026-11-15', dueDate: '2026-12-10', balance: 432.1 })
+      createApi.mockResolvedValue(statement({ id: 'stmt-2', closingDate: '2026-11-15', balance: 323 }))
+      const wrapper = mountPanel(false)
+      await addButton(wrapper).trigger('click')
+      await pickClosingDate(wrapper, '2026-11-15')
+      await flushPromises()
+
+      await input(wrapper, 'balance').setValue('=200+123')
+      await input(wrapper, 'balance').trigger('blur')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(createApi).toHaveBeenCalledExactlyOnceWith(ACCOUNT_ID, {
+        closingDate: '2026-11-15',
+        dueDate: '2026-12-10',
+        balance: 323,
+      })
+    })
+
+    it('does not save while the balance holds an invalid expression', async () => {
+      suggestionApi.mockResolvedValue({ closingDate: '2026-11-15', dueDate: '2026-12-10', balance: 432.1 })
+      const wrapper = mountPanel(false)
+      await addButton(wrapper).trigger('click')
+      await pickClosingDate(wrapper, '2026-11-15')
+      await flushPromises()
+
+      await input(wrapper, 'balance').setValue('=1/0')
+      await input(wrapper, 'balance').trigger('blur')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(wrapper.find('.invalid-feedback').text()).toBe('Invalid expression')
+      expect(wrapper.find('[role="alert"]').text()).toBe('Statement balance is not a valid amount')
+      expect(createApi).not.toHaveBeenCalled()
+    })
+
     it('edits a statement from the history without requesting a suggestion', async () => {
       listApi.mockResolvedValue([statement()])
       updateApi.mockResolvedValue(statement({ closingDate: '2026-10-14', balance: 310 }))

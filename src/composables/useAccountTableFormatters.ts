@@ -33,7 +33,8 @@ export function formatBalanceAbs(value: number | undefined, currency: string): s
   return formatMoney(Math.abs(value), currency)
 }
 
-function currencyFractionDigits(currency: string): number {
+/** Decimals of the currency's minor unit (2 for USD, 0 for JPY); 2 when the code is unknown or incomplete. */
+export function currencyFractionDigits(currency: string): number {
   try {
     return (
       new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2

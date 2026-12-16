@@ -9,6 +9,7 @@ import { listCategories } from '@/api/categories'
 import type { TransferRequest, TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
+import AmountInput from '@/components/AmountInput.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
 import {
   accountOptionLabel,
@@ -56,7 +57,7 @@ function newTxnForm() {
     postDate: today,
     kind: 'EXPENSE' as TxnKind,
     /** Entered as a positive number; the sign comes from `kind`. */
-    amount: 0,
+    amount: 0 as number | undefined,
     description: '',
     status: 'POSTED' as TxnStatus,
     merchant: '',
@@ -393,8 +394,13 @@ async function submitTxn() {
     formError.value = 'Select the account to transfer to'
     return
   }
-  const magnitude = Math.abs(Number(form.value.amount) || 0)
-  if (magnitude === 0) {
+  if (Number.isNaN(form.value.amount)) {
+    formError.value = 'Amount is not valid'
+    return
+  }
+  // Entered positive (the sign comes from the type); a negative amount is rejected, not flipped with Math.abs.
+  const magnitude = Number(form.value.amount) || 0
+  if (magnitude <= 0) {
     formError.value = 'Amount must be greater than 0'
     return
   }
@@ -740,18 +746,14 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                     : 'Increases the account balance when posted.'
               "
             >
-              <div class="input-group">
-                <input
-                  id="txn-amount"
-                  v-model.number="form.amount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  class="form-control"
-                />
-                <span v-if="formCurrency" class="input-group-text">{{ formCurrency }}</span>
-              </div>
+              <AmountInput
+                id="txn-amount"
+                v-model="form.amount"
+                :currency="formCurrency"
+                show-currency
+                required
+                class="form-control"
+              />
             </BFormGroup>
             <BFormGroup label="Status" class="mb-3">
               <div class="btn-group w-100" role="group" aria-label="Transaction status">
