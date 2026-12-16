@@ -412,11 +412,12 @@ async function onSummaryChanged() {
 }
 
 async function openEditForm(t: TxnResponse) {
+  // Also for a loan payment row: opening it closes the transaction form, which would hide a failed save's error.
+  if (submitting.value || deleting.value) return
   if (t.loanPaymentId) {
     openLoanPayment(t)
     return
   }
-  if (submitting.value || deleting.value) return
   formError.value = ''
   editingTxnId.value = t.id
   editingTransferId.value = t.transferId ?? null

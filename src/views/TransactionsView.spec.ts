@@ -298,6 +298,35 @@ describe('TransactionsView — loans (#22)', () => {
     expect(props?.loanEditRequest).toEqual({ paymentId: 'pay-1', loanId: 'car' })
   })
 
+  it('ignores a loan payment row while a save is running, so a failed save shows its error', async () => {
+    txnsApi.mockResolvedValue(
+      page([
+        txn('Coffee', '2026-12-14'),
+        txn('Loan interest', '2026-12-14', { loanPaymentId: 'pay-1', accountId: 'car', amount: -25.12 }),
+      ]),
+    )
+    let failSave!: (e: Error) => void
+    vi.mocked(updateTransaction).mockReset()
+    vi.mocked(updateTransaction).mockReturnValue(
+      new Promise((_, reject) => {
+        failSave = reject
+      }),
+    )
+    const wrapper = await mountView()
+    const [coffee, loanRow] = wrapper.findAll('tr.txn-table-row')
+    await coffee!.trigger('click')
+    await wrapper.get('form.transaction-form').trigger('submit')
+
+    await loanRow!.trigger('click')
+    await flushPromises()
+    expect(summaryProps(wrapper)).toBeUndefined()
+    expect(wrapper.find('form.transaction-form').exists()).toBe(true)
+
+    failSave(new Error('Account not found'))
+    await flushPromises()
+    expect(wrapper.get('form.transaction-form').text()).toContain('Account not found')
+  })
+
   it('drops the payment request when another account is selected', async () => {
     txnsApi.mockResolvedValue(page([txn('Loan interest', '2026-12-14', { loanPaymentId: 'pay-1', accountId: 'car' })]))
     const wrapper = await mountView()
