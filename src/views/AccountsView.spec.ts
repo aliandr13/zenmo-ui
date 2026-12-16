@@ -369,6 +369,22 @@ describe('AccountsView — LOAN account form (#22)', () => {
     expect(createAccount).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['#acc-loan-amount', 'Loan amount is not a valid amount'],
+    ['#acc-loan-monthly', 'Monthly payment is not a valid amount'],
+  ])('rejects an amount that does not parse in %s instead of dropping it', async (field, message) => {
+    const wrapper = await openAddLoan()
+    await wrapper.get('#acc-name').setValue('Car loan')
+    await setAmount(wrapper, '#acc-loan-amount', '1000')
+    await wrapper.get('#acc-loan-start').setValue('2024-03-16')
+    await setAmount(wrapper, field, '=1200/')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(message)
+    expect(createAccount).not.toHaveBeenCalled()
+  })
+
   async function openEditLoan() {
     const car = loan('l1', 'Car loan')
     listApi.mockResolvedValue([car])
@@ -399,6 +415,17 @@ describe('AccountsView — LOAN account form (#22)', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Monthly payment can be changed but not removed')
+    expect(updateAccount).not.toHaveBeenCalled()
+  })
+
+  it('says an invalid monthly payment is invalid on edit, not that it was removed', async () => {
+    const wrapper = await openEditLoan()
+    await setAmount(wrapper, '#acc-loan-monthly', '=1200/')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Monthly payment is not a valid amount')
+    expect(wrapper.text()).not.toContain('can be changed but not removed')
     expect(updateAccount).not.toHaveBeenCalled()
   })
 })

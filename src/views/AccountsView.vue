@@ -456,8 +456,11 @@ function createPayload(f: AccountForm): AccountRequest {
 /** Validation of a loan's fields; '' when they are fine. A loan's balance is not entered (it follows its payments). */
 function loanFormError(f: AccountForm, orig: AccountForm | null): string {
   if (f.loanAmount == null) return 'Loan amount is required'
-  if (Number.isNaN(f.loanAmount) || f.loanAmount <= 0) return 'Loan amount must be more than 0'
+  if (Number.isNaN(f.loanAmount)) return 'Loan amount is not a valid amount'
+  if (f.loanAmount <= 0) return 'Loan amount must be more than 0'
   if (!f.loanStartDate) return 'Start date is required'
+  // AmountInput gives NaN for text that doesn't parse: an error, not an empty field (isEmptyNumber counts NaN as empty).
+  if (Number.isNaN(f.monthlyPayment)) return 'Monthly payment is not a valid amount'
   if (isEmptyNumber(f.monthlyPayment)) {
     // The server keeps the stored value for a missing one (PATCH null = keep), so clearing would silently do nothing.
     if (orig && !isEmptyNumber(orig.monthlyPayment)) return 'Monthly payment can be changed but not removed'
