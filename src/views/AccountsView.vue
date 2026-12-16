@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listAccounts, getAccount, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
+import { listLoanPayments } from '@/api/loanPayments'
 import type { AccountPatchRequest, AccountRequest, AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
@@ -16,6 +17,10 @@ import {
   dueDaysLeft,
   formatMoney,
   formatPercent,
+  loanNextPayment,
+  loanNextPaymentCell,
+  loanNextPaymentDaysLeft,
+  loanNextPaymentUrgencyClass,
   loanPaidPercent,
   loanRemaining,
   paymentDueUrgencyClass,
@@ -152,7 +157,12 @@ function sortSimpleRows(list: AccountResponse[], key: SimpleSortKey, dir: SortDi
   })
 }
 
-function sortLoanRows(list: AccountResponse[], key: LoanSortKey, dir: SortDir): AccountResponse[] {
+function sortLoanRows(
+  list: AccountResponse[],
+  key: LoanSortKey,
+  dir: SortDir,
+  nextDays: (a: AccountResponse) => number | null,
+): AccountResponse[] {
   return [...list].sort((a, b) => {
     switch (key) {
       case 'name': {
@@ -168,7 +178,7 @@ function sortLoanRows(list: AccountResponse[], key: LoanSortKey, dir: SortDir): 
       case 'interestPaid':
         return compareNullableNum(a.loanInterestPaid, b.loanInterestPaid, dir) || compareNames(a, b)
       case 'paymentDueDay':
-        return compareNullableNum(daysUntilPaymentDue(a), daysUntilPaymentDue(b), dir) || compareNames(a, b)
+        return compareNullableNum(nextDays(a), nextDays(b), dir) || compareNames(a, b)
     }
   })
 }
@@ -227,7 +237,33 @@ const savingsCurrentBalanceTotal = computed(() =>
   savingsAccounts.value.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0),
 )
 const savingsPendingTotal = computed(() => savingsAccounts.value.reduce((sum, a) => sum + pendingAmount(a), 0))
-const sortedLoanAccounts = computed(() => sortLoanRows(loanAccounts.value, loanSort.value.key, loanSort.value.dir))
+/**
+ * Date of each loan's newest payment (pending included; null without payments), which decides whether this month is
+ * already paid (see `loanNextPayment`). A loan whose history couldn't be loaded is missing: its next payment is then
+ * this month's due date.
+ */
+const loanLastPaymentDates = ref(new Map<string, string | null>())
+
+/** Next payment of a loan in the table, or null (no due day, paid off). */
+function nextLoanPayment(a: AccountResponse) {
+  return loanNextPayment(a, loanLastPaymentDates.value.get(a.id))
+}
+
+/** Loads the newest payment date of every loan; a failure only leaves that loan out (logged). */
+async function loadLoanPaymentDates(loans: AccountResponse[]) {
+  const results = await Promise.allSettled(loans.map((a) => listLoanPayments(a.id)))
+  const dates = new Map<string, string | null>()
+  results.forEach((r, i) => {
+    // Newest first.
+    if (r.status === 'fulfilled') dates.set(loans[i]!.id, r.value[0]?.paymentDate ?? null)
+    else console.error('Could not load the payments of a loan', r.reason)
+  })
+  loanLastPaymentDates.value = dates
+}
+
+const sortedLoanAccounts = computed(() =>
+  sortLoanRows(loanAccounts.value, loanSort.value.key, loanSort.value.dir, (a) => nextLoanPayment(a)?.days ?? null),
+)
 /** Loans in one currency (amounts can't be added up otherwise): totals of the Loans table, null when mixed. */
 const loanTotals = computed(() => {
   const list = loanAccounts.value
@@ -336,6 +372,8 @@ async function load() {
   error.value = ''
   try {
     accounts.value = await listAccounts()
+    const loans = accounts.value.filter((a) => a.type === 'LOAN')
+    if (loans.length) await loadLoanPaymentDates(loans)
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Failed to load'
   } finally {
@@ -802,7 +840,12 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   </td>
                   <td class="text-end">{{ formatMoney(a.loanPrincipalPaid ?? undefined, a.currency) }}</td>
                   <td class="text-end">{{ formatMoney(a.loanInterestPaid ?? undefined, a.currency) }}</td>
-                  <td :class="paymentDueUrgencyClass(a)" :title="dueDaysLeft(a)">{{ dueCell(a, isNarrowViewport) }}</td>
+                  <td
+                    :class="loanNextPaymentUrgencyClass(nextLoanPayment(a))"
+                    :title="loanNextPaymentDaysLeft(nextLoanPayment(a))"
+                  >
+                    {{ loanNextPaymentCell(nextLoanPayment(a), isNarrowViewport) }}
+                  </td>
                 </tr>
                 <tr v-if="loanTotals" class="fw-semibold table-group-divider">
                   <th scope="row">Total</th>

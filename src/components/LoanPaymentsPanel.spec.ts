@@ -138,6 +138,18 @@ describe('LoanPaymentsPanel', () => {
       expect(foot).toContain('$28,229.37')
     })
 
+    it('reports the newest payment date (null without payments) whenever the history loads', async () => {
+      listApi.mockResolvedValue([payment({ id: 'pay-2', paymentDate: '2026-12-13' }), payment()])
+      const wrapper = mountPanel()
+      await flushPromises()
+      expect(wrapper.emitted('last-payment-date')).toEqual([['2026-12-13']])
+
+      listApi.mockResolvedValue([])
+      await wrapper.setProps({ account: { ...LOAN, id: 'loan-2' } })
+      await flushPromises()
+      expect(wrapper.emitted('last-payment-date')?.[1]).toEqual([null])
+    })
+
     it('says when there are no payments yet', async () => {
       listApi.mockResolvedValue([])
       const wrapper = mountPanel()

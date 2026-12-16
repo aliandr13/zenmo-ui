@@ -8,6 +8,10 @@ import {
   formatDayHeader,
   formatPercent,
   formatUtilizationLines,
+  loanNextPayment,
+  loanNextPaymentCell,
+  loanNextPaymentDaysLeft,
+  loanNextPaymentUrgencyClass,
   loanPaidPercent,
   loanRemaining,
   paymentDueUrgencyClass,
@@ -416,10 +420,53 @@ describe('loans (#22)', () => {
     expect(formatPercent(Number.NaN)).toBe('—')
   })
 
-  it('shows the next due date of a loan, coloured while something is owed', () => {
-    expect(dueCell(loan())).toBe('December 16')
-    expect(paymentDueUrgencyClass(loan())).toBe('text-danger fw-semibold')
-    expect(paymentDueUrgencyClass(loan({ currentBalance: 0 }))).toBe('')
-    expect(dueCell(loan({ paymentDueDay: undefined }))).toBe('—')
+  it("leaves loans out of the cards' due date helpers", () => {
+    expect(dueCell(loan())).toBe('—')
+    expect(paymentDueUrgencyClass(loan())).toBe('')
+  })
+
+  it("without a payment this period, the next payment is this month's due date, coloured when near", () => {
+    const next = loanNextPayment(loan(), null)
+    expect(loanNextPaymentCell(next)).toBe('December 16')
+    expect(loanNextPaymentCell(next, true)).toBe('12/16')
+    expect(loanNextPaymentDaysLeft(next)).toBe('In 2 days')
+    expect(loanNextPaymentUrgencyClass(next)).toBe('text-danger fw-semibold')
+  })
+
+  it("once this period's payment is in (after the previous due date), shows next month's, not coloured", () => {
+    for (const paid of ['2026-12-13', '2026-11-17']) {
+      const next = loanNextPayment(loan(), paid)
+      expect(loanNextPaymentCell(next)).toBe('January 16')
+      expect(next?.days).toBe(33)
+      expect(loanNextPaymentUrgencyClass(next)).toBe('')
+    }
+  })
+
+  it('counts a payment on the previous due date for that installment, not the next one', () => {
+    expect(loanNextPaymentCell(loanNextPayment(loan(), '2026-11-16'))).toBe('December 16')
+  })
+
+  it("on the due date itself, that day's payment moves it to next month", () => {
+    vi.setSystemTime(new Date(2026, 11, 16, 12))
+    expect(loanNextPaymentDaysLeft(loanNextPayment(loan(), null))).toBe('Today')
+    expect(loanNextPaymentCell(loanNextPayment(loan(), '2026-12-16'))).toBe('January 16')
+  })
+
+  it('clamps a due day past the month end, also when moving to the next month', () => {
+    vi.setSystemTime(new Date(2027, 0, 20, 12))
+    const due31 = loan({ paymentDueDay: 31 })
+    expect(loanNextPaymentCell(loanNextPayment(due31, null))).toBe('January 31')
+    expect(loanNextPaymentCell(loanNextPayment(due31, '2027-01-02'))).toBe('February 28')
+    // Previous due date of Feb 28 is Jan 31.
+    vi.setSystemTime(new Date(2027, 1, 10, 12))
+    expect(loanNextPaymentCell(loanNextPayment(due31, '2027-01-31'))).toBe('February 28')
+  })
+
+  it('has no next payment without a due day, once paid off, or for other types', () => {
+    expect(loanNextPayment(loan({ paymentDueDay: undefined }))).toBeNull()
+    expect(loanNextPayment(loan({ currentBalance: 0 }))).toBeNull()
+    expect(loanNextPayment(card())).toBeNull()
+    expect(loanNextPaymentCell(null)).toBe('—')
+    expect(loanNextPaymentDaysLeft(null)).toBeUndefined()
   })
 })

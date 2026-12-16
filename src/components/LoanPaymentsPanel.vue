@@ -19,7 +19,8 @@ import AmountInput from '@/components/AmountInput.vue'
  * Payments of a loan (#22), inside the account summary card: the history (newest first, with the running remaining
  * and paid %), and add / edit / delete. `accounts` and `categories` are the page's lists (paying account and interest
  * category choices). A new `editRequest` object opens that payment's edit form (a loan payment row clicked in the
- * transactions list). Emits `changed` after a save or delete, so the page reloads the account and the transactions.
+ * transactions list). Emits `changed` after a save or delete, so the page reloads the account and the transactions,
+ * and `last-payment-date` (the newest payment's date, null without payments) whenever the history has loaded.
  */
 const props = defineProps<{
   account: AccountResponse
@@ -27,7 +28,7 @@ const props = defineProps<{
   categories: CategoryResponse[]
   editRequest?: { paymentId: string } | null
 }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; 'last-payment-date': [date: string | null] }>()
 
 const history = ref<LoanPaymentResponse[]>([])
 const historyLoading = ref(false)
@@ -117,6 +118,8 @@ async function loadHistory() {
     if (request !== historyRequest) return
     history.value = list
     historyLoaded.value = true
+    // Newest first.
+    emit('last-payment-date', list[0]?.paymentDate ?? null)
     openPendingEdit()
   } catch (e) {
     if (request === historyRequest) error.value = e instanceof Error ? e.message : 'Could not load the payments'

@@ -2,18 +2,52 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { AccountResponse, StatementResponse } from '@/types/api'
 import { createAccount, getAccount, listAccounts, updateAccount } from '@/api/accounts'
+import { listLoanPayments } from '@/api/loanPayments'
 import AccountsView from './AccountsView.vue'
 
 /** The route's query: a test sets `edit` to open that account's edit form on mount. */
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 
 vi.mock('@/api/accounts')
+vi.mock('@/api/loanPayments')
 vi.mock('vue-router', () => ({
   useRoute: () => route,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }))
 
 const listApi = vi.mocked(listAccounts)
+const loanPaymentsApi = vi.mocked(listLoanPayments)
+
+/** Newest payment date per loan id for the mocked payment history (no entry: no payments). */
+let lastPaymentDates: Record<string, string> = {}
+
+beforeEach(() => {
+  lastPaymentDates = {}
+  loanPaymentsApi.mockReset()
+  loanPaymentsApi.mockImplementation(async (id) =>
+    lastPaymentDates[id]
+      ? [
+          {
+            id: `${id}-pay`,
+            accountId: id,
+            paymentDate: lastPaymentDates[id],
+            postDate: null,
+            status: 'PENDING',
+            total: 545.86,
+            interest: 25,
+            principal: 520.86,
+            remaining: 1000,
+            paidPercent: 50,
+            fromAccountId: null,
+            transferId: null,
+            interestCategoryId: null,
+            incomplete: false,
+            createdAt: `${lastPaymentDates[id]}T12:00:00Z`,
+          },
+        ]
+      : [],
+  )
+})
 
 /** Utilization cell of a credit-table row (a card or the Total), found by its column header, not a fixed position. */
 function utilizationCellOf(table: DOMWrapper<Element>, row: DOMWrapper<Element>) {
@@ -254,16 +288,22 @@ describe('AccountsView — Loans table (#22)', () => {
     expect(cells).toEqual(['Car loan', '$3,929.93', '87.78%', '$28,229.37', '$2,746.42', 'December 16'])
   })
 
-  it('colours the next payment like a card, while something is still owed', async () => {
+  it("colours this month's payment like a card until it is in, then shows next month's", async () => {
+    lastPaymentDates = { l2: '2026-12-13' }
     const wrapper = await mountLoans([
       loan('l1', 'Car loan'),
-      loan('l2', 'Paid off', { currentBalance: 0, loanPrincipalPaid: 32159.3 }),
+      loan('l2', 'Paid this month'),
+      loan('l3', 'Paid off', { currentBalance: 0, loanPrincipalPaid: 32159.3 }),
     ])
     const rows = loansTable(wrapper)!.findAll('tbody tr')
     const due = (i: number) => rows[i]!.findAll('td')[5]!
+    expect(due(0).text()).toBe('December 16')
     expect(due(0).classes()).toContain('text-danger')
-    expect(due(1).classes()).not.toContain('text-danger')
-    expect(due(1).text()).toBe('December 16')
+    expect(due(0).attributes('title')).toBe('In 2 days')
+    expect(due(2).text()).toBe('January 16')
+    expect(due(2).classes()).not.toContain('text-danger')
+    expect(due(1).text()).toBe('—')
+    expect(loanPaymentsApi).toHaveBeenCalledTimes(3)
   })
 
   it('sorts by a column and adds a total for loans in one currency', async () => {

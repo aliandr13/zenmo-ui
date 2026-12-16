@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { AccountResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
 import StatementRemaining from '@/components/StatementRemaining.vue'
@@ -18,6 +18,10 @@ import {
   formatMoney,
   formatPercent,
   limitCell,
+  loanNextPayment,
+  loanNextPaymentCell,
+  loanNextPaymentDaysLeft,
+  loanNextPaymentUrgencyClass,
   loanPaidPercent,
   loanRemaining,
   paymentDueUrgencyClass,
@@ -42,6 +46,16 @@ const emit = defineEmits<{ changed: [] }>()
 
 const isCredit = computed(() => props.account.type === 'CREDIT')
 const isLoan = computed(() => props.account.type === 'LOAN')
+/** Date of the loan's newest payment, from its payments panel (undefined until the history has loaded). */
+const loanLastPaymentDate = ref<string | null | undefined>(undefined)
+watch(
+  () => props.account.id,
+  () => {
+    loanLastPaymentDate.value = undefined
+  },
+)
+/** Next payment of a loan: next month's once this month's payment is in (see `loanNextPayment`). */
+const loanNext = computed(() => loanNextPayment(props.account, loanLastPaymentDate.value))
 const hasPending = computed(() => displayedSign(props.account.pendingTotal, props.account.currency) !== 0)
 const available = computed(() => availableCredit(props.account))
 </script>
@@ -91,7 +105,9 @@ const available = computed(() => availableCredit(props.account))
           </div>
           <div class="col">
             <dt>Next payment</dt>
-            <dd :class="paymentDueUrgencyClass(account)" :title="dueDaysLeft(account)">{{ dueCell(account) }}</dd>
+            <dd :class="loanNextPaymentUrgencyClass(loanNext)" :title="loanNextPaymentDaysLeft(loanNext)">
+              {{ loanNextPaymentCell(loanNext) }}
+            </dd>
           </div>
         </template>
         <div v-else class="col">
@@ -153,6 +169,7 @@ const available = computed(() => availableCredit(props.account))
         :categories="categories ?? []"
         :edit-request="loanEditRequest"
         @changed="emit('changed')"
+        @last-payment-date="loanLastPaymentDate = $event"
       />
     </div>
   </section>
