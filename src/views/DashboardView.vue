@@ -53,7 +53,8 @@ const typeCounts = computed(() => {
 })
 
 const overviewBadges = computed(() => {
-  const order: AccountType[] = ['CREDIT', 'CHECKING', 'CASH', 'SAVINGS']
+  // Every type, so the lines add up to the total above them (a loan is only counted here; #22).
+  const order: AccountType[] = ['CREDIT', 'CHECKING', 'CASH', 'SAVINGS', 'LOAN']
   return order
     .filter((t) => (typeCounts.value.get(t) ?? 0) > 0)
     .map((t) => ({ type: t, label: typeLabel(t), count: typeCounts.value.get(t) ?? 0 }))
