@@ -5,7 +5,7 @@
  * Grammar (after the leading `=`):
  *   expr    = term (('+' | '-') term)*
  *   term    = unary (('*' | '/') unary)*
- *   unary   = ('+' | '-') unary | primary
+ *   unary   = ('+' | '-')? primary         (no sign right after a binary '+' / '-')
  *   primary = number | '(' expr ')'
  * `×`, `x`, `X` are `*`; `÷` is `/`; `−` (minus sign) is `-`. Spaces are ignored.
  */
@@ -98,16 +98,19 @@ class Parser {
     return left
   }
 
-  /** Reads a run of signs in a loop, not by recursion, so `=-----…1` can't overflow the call stack. */
+  /**
+   * At most one sign, and not right after a binary `+` / `-`: `=123----3` or `=5--3` is an invalid expression rather
+   * than a silent double negation. (`primary` doesn't take a sign, so a second one in a row fails there.)
+   */
   private unary(): number | null {
-    let negative = false
-    let op: string | null
-    while ((op = this.peekOp('+', '-'))) {
+    const op = this.peekOp('+', '-')
+    if (op) {
+      const prev = this.tokens[this.pos - 1]
+      if (prev?.kind === 'op' && (prev.value === '+' || prev.value === '-')) return null
       this.pos++
-      if (op === '-') negative = !negative
     }
     const value = this.primary()
-    return value === null ? null : negative ? -value : value
+    return value === null ? null : op === '-' ? -value : value
   }
 
   private primary(): number | null {

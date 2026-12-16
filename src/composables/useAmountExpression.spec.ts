@@ -21,7 +21,6 @@ describe('evaluateExpression', () => {
     ['-5+2', -3],
     ['-(2+3)', -5],
     ['2*-3', -6],
-    ['--4', 4],
     ['+7', 7],
     [' 1 + 2 * 3 ', 7],
   ])('%s = %d', (src, expected) => {
@@ -52,14 +51,20 @@ describe('evaluateExpression', () => {
     ['two decimal points', '1.2.3'],
     ['missing operator', '2 3'],
     ['implicit multiplication', '2(3)'],
+    ['two signs in a row', '--4'],
+    ['a run of signs', '123----3'],
+    ['a sign after a binary minus', '5--3'],
+    ['a sign after a binary plus', '5+-3'],
+    ['a minus after a binary plus', '(1)+-(2)'],
   ])('rejects %s', (_, src) => {
     expect(evaluateExpression(src)).toBeNull()
   })
 
-  it('reads a long run of signs without recursion', () => {
-    expect(evaluateExpression('-'.repeat(99) + '5')).toBe(-5)
-    // The first - is binary; the 90 unary minus signs after it cancel out: 3 - 2.
-    expect(evaluateExpression('3-' + '-+'.repeat(90) + '2')).toBe(1)
+  it.each([
+    ['after an opening parenthesis', '10*(-2+3)', 10],
+    ['after ÷', '6÷-3', -2],
+  ])('accepts one sign %s', (_, src, expected) => {
+    expect(evaluateExpression(src)).toBe(expected)
   })
 
   it.each([
@@ -72,10 +77,10 @@ describe('evaluateExpression', () => {
   })
 
   it('accepts an expression of exactly the maximum length', () => {
-    const src = '+'.repeat(MAX_EXPRESSION_LENGTH - 1) + '7'
+    const src = '1+'.repeat(99) + '11'
     expect(src).toHaveLength(MAX_EXPRESSION_LENGTH)
-    expect(evaluateExpression(src)).toBe(7)
-    expect(evaluateExpression('+' + src)).toBeNull()
+    expect(evaluateExpression(src)).toBe(110)
+    expect(evaluateExpression(src + '1')).toBeNull()
   })
 })
 
