@@ -398,8 +398,9 @@ async function submitTxn() {
     formError.value = 'Amount is not valid'
     return
   }
-  const magnitude = Math.abs(Number(form.value.amount) || 0)
-  if (magnitude === 0) {
+  // Entered positive (the sign comes from the type); a negative amount is rejected, not flipped with Math.abs.
+  const magnitude = Number(form.value.amount) || 0
+  if (magnitude <= 0) {
     formError.value = 'Amount must be greater than 0'
     return
   }

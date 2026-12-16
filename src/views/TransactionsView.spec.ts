@@ -3,7 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { AccountResponse, PageTxnResponse, TxnResponse } from '@/types/api'
 import { listAccounts } from '@/api/accounts'
 import { listCategories } from '@/api/categories'
-import { listTransactions } from '@/api/transactions'
+import { createTransaction, listTransactions, updateTransaction } from '@/api/transactions'
+import { createTransfer } from '@/api/transfers'
 import { formatDayHeader } from '@/composables/useAccountTableFormatters'
 import TransactionsView from './TransactionsView.vue'
 
@@ -180,5 +181,70 @@ describe('TransactionsView — list grouped by date (#19)', () => {
 
     await wrapper.get('tr.txn-table-row').trigger('click')
     expect(wrapper.find('.transaction-form').exists()).toBe(true)
+  })
+})
+
+describe('TransactionsView — amount validation (#26)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 15, 12))
+    accountsApi.mockResolvedValue(ACCOUNTS)
+    categoriesApi.mockResolvedValue([])
+    txnsApi.mockResolvedValue(page([txn('Coffee', '2026-12-14')]))
+    vi.mocked(updateTransaction).mockReset()
+    vi.mocked(createTransaction).mockReset()
+    vi.mocked(createTransfer).mockReset()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function submitAmount(text: string, kind: 'expense' | 'income' | 'transfer') {
+    const wrapper = await mountView()
+    if (kind === 'transfer') {
+      // An edited transaction can't become a transfer: add a new one.
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'Add transaction')!
+        .trigger('click')
+      await flushPromises()
+      await wrapper.get('#txn-kind-transfer').setValue(true)
+      await wrapper.get('#txn-from-account').setValue('chase')
+      await wrapper.get('#txn-to-account').setValue('amex')
+    } else {
+      await wrapper.get('tr.txn-table-row').trigger('click')
+      await wrapper.get(`#txn-kind-${kind}`).setValue(true)
+    }
+    const amount = wrapper.get('#txn-amount')
+    await amount.setValue(text)
+    await amount.trigger('blur')
+    await wrapper.get('form.transaction-form').trigger('submit')
+    await flushPromises()
+    return wrapper
+  }
+
+  it.each([
+    ['-25', 'income'],
+    ['=5-30', 'income'],
+    ['-25', 'expense'],
+    ['=5-30', 'transfer'],
+    ['0', 'expense'],
+  ] as const)('rejects %s for %s instead of dropping the sign', async (text, kind) => {
+    const wrapper = await submitAmount(text, kind)
+
+    expect(wrapper.text()).toContain('Amount must be greater than 0')
+    expect(vi.mocked(updateTransaction)).not.toHaveBeenCalled()
+    expect(vi.mocked(createTransaction)).not.toHaveBeenCalled()
+    expect(vi.mocked(createTransfer)).not.toHaveBeenCalled()
+  })
+
+  it('saves a positive expression result with the sign of the type', async () => {
+    vi.mocked(updateTransaction).mockResolvedValue(txn('Coffee', '2026-12-14'))
+    await submitAmount('=30-5', 'expense')
+
+    expect(vi.mocked(updateTransaction)).toHaveBeenCalledExactlyOnceWith(
+      'Coffee',
+      expect.objectContaining({ amount: -25 }),
+    )
   })
 })
