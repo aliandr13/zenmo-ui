@@ -26,6 +26,9 @@ const OPERATORS: Record<string, '+' | '-' | '*' | '/' | '(' | ')'> = {
   ')': ')',
 }
 
+/** Longest expression (after the `=`) the parser reads; longer ones are an invalid expression. */
+export const MAX_EXPRESSION_LENGTH = 200
+
 const NUMBER = /^(\d+\.?\d*|\.\d+)/
 
 /** Plain number as typed without `=`: optional sign, digits, optional decimals. */
@@ -95,14 +98,16 @@ class Parser {
     return left
   }
 
+  /** Reads a run of signs in a loop, not by recursion, so `=-----…1` can't overflow the call stack. */
   private unary(): number | null {
-    const op = this.peekOp('+', '-')
-    if (op) {
+    let negative = false
+    let op: string | null
+    while ((op = this.peekOp('+', '-'))) {
       this.pos++
-      const value = this.unary()
-      return value === null ? null : op === '-' ? -value : value
+      if (op === '-') negative = !negative
     }
-    return this.primary()
+    const value = this.primary()
+    return value === null ? null : negative ? -value : value
   }
 
   private primary(): number | null {
@@ -124,6 +129,8 @@ class Parser {
 
 /** Evaluates an expression without the leading `=`; null when it is invalid (syntax, division by zero, empty). */
 export function evaluateExpression(src: string): number | null {
+  // Nested parentheses still recurse; the cap bounds the depth far below the call stack limit.
+  if (src.length > MAX_EXPRESSION_LENGTH) return null
   const tokens = tokenize(src)
   if (!tokens || tokens.length === 0) return null
   const value = new Parser(tokens).parse()

@@ -8,7 +8,7 @@
  * Other attributes (`id`, `class`, `required`, …) go to the `<input>`. With `show-currency` the input is wrapped in an
  * input group with the currency code after it.
  */
-import { computed, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, ref, useAttrs, useId, useTemplateRef, watch, watchEffect } from 'vue'
 import { parseAmount, type AmountParse } from '@/composables/useAmountExpression'
 import { currencyFractionDigits } from '@/composables/useAccountTableFormatters'
 
@@ -26,6 +26,14 @@ const model = defineModel<number | undefined>()
 const input = useTemplateRef<HTMLInputElement>('input')
 const text = ref(toText(model.value))
 const error = ref('')
+
+const attrs = useAttrs()
+const errorId = useId()
+/** Links the error message to the input, so a screen reader reads it, not only "invalid" (keeps a passed-in id). */
+const describedBy = computed(() => {
+  const ids = [attrs['aria-describedby'], error.value ? errorId : undefined].filter(Boolean)
+  return ids.length > 0 ? ids.join(' ') : undefined
+})
 
 const fractionDigits = computed(() => currencyFractionDigits(props.currency ?? ''))
 
@@ -92,12 +100,13 @@ function onEnter(e: KeyboardEvent) {
       autocomplete="off"
       :class="{ 'is-invalid': error }"
       :aria-invalid="error ? 'true' : undefined"
+      :aria-describedby="describedBy"
       @input="onInput"
       @blur="commit"
       @keydown.enter="onEnter"
     />
     <span class="input-group-text">{{ currency }}</span>
-    <div v-if="error" class="invalid-feedback">{{ error }}</div>
+    <div v-if="error" :id="errorId" class="invalid-feedback">{{ error }}</div>
   </div>
   <template v-else>
     <input
@@ -109,10 +118,11 @@ function onEnter(e: KeyboardEvent) {
       autocomplete="off"
       :class="{ 'is-invalid': error }"
       :aria-invalid="error ? 'true' : undefined"
+      :aria-describedby="describedBy"
       @input="onInput"
       @blur="commit"
       @keydown.enter="onEnter"
     />
-    <div v-if="error" class="invalid-feedback">{{ error }}</div>
+    <div v-if="error" :id="errorId" class="invalid-feedback">{{ error }}</div>
   </template>
 </template>

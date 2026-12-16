@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateExpression, INVALID_EXPRESSION, INVALID_NUMBER, parseAmount, roundMoney } from './useAmountExpression'
+import {
+  evaluateExpression,
+  INVALID_EXPRESSION,
+  MAX_EXPRESSION_LENGTH,
+  INVALID_NUMBER,
+  parseAmount,
+  roundMoney,
+} from './useAmountExpression'
 
 describe('evaluateExpression', () => {
   it.each([
@@ -47,6 +54,28 @@ describe('evaluateExpression', () => {
     ['implicit multiplication', '2(3)'],
   ])('rejects %s', (_, src) => {
     expect(evaluateExpression(src)).toBeNull()
+  })
+
+  it('reads a long run of signs without recursion', () => {
+    expect(evaluateExpression('-'.repeat(99) + '5')).toBe(-5)
+    // The first - is binary; the 90 unary minus signs after it cancel out: 3 - 2.
+    expect(evaluateExpression('3-' + '-+'.repeat(90) + '2')).toBe(1)
+  })
+
+  it.each([
+    ['thousands of signs', '-'.repeat(10_000) + '1'],
+    ['deeply nested parentheses', '('.repeat(10_000) + '1' + ')'.repeat(10_000)],
+    ['a long sum', '1+'.repeat(100) + '1'],
+  ])('rejects an expression longer than the cap without throwing: %s', (_, src) => {
+    expect(() => evaluateExpression(src)).not.toThrow()
+    expect(evaluateExpression(src)).toBeNull()
+  })
+
+  it('accepts an expression of exactly the maximum length', () => {
+    const src = '+'.repeat(MAX_EXPRESSION_LENGTH - 1) + '7'
+    expect(src).toHaveLength(MAX_EXPRESSION_LENGTH)
+    expect(evaluateExpression(src)).toBe(7)
+    expect(evaluateExpression('+' + src)).toBeNull()
   })
 })
 

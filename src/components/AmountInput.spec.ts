@@ -91,6 +91,29 @@ describe('AmountInput', () => {
     expect(wrapper.find('.invalid-feedback').text()).toBe('Invalid expression')
   })
 
+  it('links the error message to the input with aria-describedby', async () => {
+    const { wrapper, input } = mountForm()
+    expect(input().attributes('aria-describedby')).toBeUndefined()
+
+    await input().setValue('=1/0')
+    await input().trigger('blur')
+    const feedback = wrapper.get('.invalid-feedback')
+    expect(feedback.attributes('id')).toBeTruthy()
+    expect(input().attributes('aria-describedby')).toBe(feedback.attributes('id'))
+
+    await input().setValue('5')
+    expect(input().attributes('aria-describedby')).toBeUndefined()
+  })
+
+  it('keeps a passed-in aria-describedby next to the error id', async () => {
+    const { wrapper, input } = mountForm(undefined, { 'aria-describedby': 'hint', currency: 'USD', showCurrency: true })
+    expect(input().attributes('aria-describedby')).toBe('hint')
+
+    await input().setValue('=(')
+    await input().trigger('blur')
+    expect(input().attributes('aria-describedby')).toBe(`hint ${wrapper.get('.invalid-feedback').attributes('id')}`)
+  })
+
   it('rejects an expression without =', async () => {
     const { wrapper, input, amount } = mountForm()
     await input().setValue('200+123')
