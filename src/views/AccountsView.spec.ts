@@ -306,6 +306,17 @@ describe('AccountsView — Loans table (#22)', () => {
     expect(loanPaymentsApi).toHaveBeenCalledTimes(3)
   })
 
+  it("passes each loan's newest payment date to the calendar", async () => {
+    lastPaymentDates = { l2: '2026-12-13' }
+    const wrapper = await mountLoans([loan('l1', 'Car loan'), loan('l2', 'Bike loan')])
+    const calendar = wrapper.findComponent({ name: 'AccountCalendarCard' })
+    const dates = calendar.props('loanLastPaymentDates') as Map<string, string | null>
+    expect([...dates]).toEqual([
+      ['l1', null],
+      ['l2', '2026-12-13'],
+    ])
+  })
+
   it('sorts by a column and adds a total for loans in one currency', async () => {
     const wrapper = await mountLoans([
       loan('l1', 'Car loan'),

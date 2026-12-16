@@ -940,7 +940,7 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
             <p v-else class="text-muted">No checking or cash accounts.</p>
           </section>
           <div class="cash-calendar">
-            <AccountCalendarCard :accounts="activeAccounts" />
+            <AccountCalendarCard :accounts="activeAccounts" :loan-last-payment-dates="loanLastPaymentDates" />
           </div>
           <section class="cash-savings">
             <h2 class="h4">Savings</h2>
