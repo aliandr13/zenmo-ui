@@ -10,6 +10,8 @@ export function typeLabel(t: AccountType): string {
       return 'Savings'
     case 'CREDIT':
       return 'Credit'
+    case 'LOAN':
+      return 'Loan'
     default:
       return t
   }
@@ -77,6 +79,29 @@ export function statementRemaining(a: AccountResponse): number | undefined {
  */
 export function remainingCell(a: AccountResponse): string {
   return formatMoney(statementRemaining(a), a.currency)
+}
+
+/**
+ * What is left to pay on a loan (#21): its balance is negative while owed, so this is `-currentBalance` (0 once paid
+ * off, also after rounding noise); undefined for other types.
+ */
+export function loanRemaining(a: AccountResponse): number | undefined {
+  if (a.type !== 'LOAN' || a.currentBalance == null) return undefined
+  const owed = -Number(a.currentBalance)
+  return owed > 0 ? owed : 0
+}
+
+/** Share of a loan's amount paid off (POSTED principal), 0–100; undefined for other types or without an amount. */
+export function loanPaidPercent(a: AccountResponse): number | undefined {
+  if (a.type !== 'LOAN' || !a.loanAmount) return undefined
+  const pct = (Number(a.loanPrincipalPaid ?? 0) / Number(a.loanAmount)) * 100
+  return Math.min(100, Math.max(0, pct))
+}
+
+/** A percentage with up to two decimals ("87.78%"), "—" when missing. */
+export function formatPercent(value: number | undefined | null): string {
+  if (value == null || Number.isNaN(value)) return '—'
+  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value)}%`
 }
 
 /**
@@ -334,20 +359,25 @@ function daysLeftText(dayOfMonth: number): string {
   return `In ${days} day${days === 1 ? '' : 's'}`
 }
 
+/** True for the account types with a monthly payment due day: credit cards and loans. */
+function hasDueDay(a: AccountResponse): a is AccountResponse & { paymentDueDay: number } {
+  return (a.type === 'CREDIT' || a.type === 'LOAN') && a.paymentDueDay != null
+}
+
 export function dueCell(a: AccountResponse, compact = false): string {
-  if (a.type !== 'CREDIT' || a.paymentDueDay == null) return '—'
+  if (!hasDueDay(a)) return '—'
   return formatNextDayOfMonth(a.paymentDueDay, compact)
 }
 
 /** Days left until the payment due date ("In 3 days"), for a tooltip or a second line; undefined when there is no date, so no tooltip is shown. */
 export function dueDaysLeft(a: AccountResponse): string | undefined {
-  if (a.type !== 'CREDIT' || a.paymentDueDay == null) return undefined
+  if (!hasDueDay(a)) return undefined
   return daysLeftText(a.paymentDueDay)
 }
 
 /** Days until next calendar occurrence of payment due day; null if N/A. Sort by this, not raw day-of-month. */
 export function daysUntilPaymentDue(a: AccountResponse): number | null {
-  if (a.type !== 'CREDIT' || a.paymentDueDay == null) return null
+  if (!hasDueDay(a)) return null
   return nextDayOfMonthInfo(a.paymentDueDay).days
 }
 
@@ -386,14 +416,18 @@ function urgencyClass(level: DateUrgency | null): string {
   return level ? `text-${level} fw-semibold` : ''
 }
 
-/** Urgency of the payment due date; null when it isn't soon or nothing is left to pay on the latest statement. */
+/**
+ * Urgency of the payment due date; null when it isn't soon or nothing is owed: for a card, nothing left on the latest
+ * statement; for a loan, nothing left of the loan.
+ */
 export function paymentDueUrgencyLevel(a: AccountResponse): DateUrgency | null {
-  if (a.type !== 'CREDIT' || a.paymentDueDay == null) return null
-  if (!hasStatementBalanceOwed(a)) return null
+  if (!hasDueDay(a)) return null
+  const owed = a.type === 'LOAN' ? displayedSign(loanRemaining(a), a.currency) > 0 : hasStatementBalanceOwed(a)
+  if (!owed) return null
   return dateUrgencyLevel(nextDayOfMonthInfo(a.paymentDueDay).days)
 }
 
-/** Bootstrap text classes when payment is soon and something is left to pay on the latest statement. */
+/** Bootstrap text classes when payment is soon and something is owed (see {@link paymentDueUrgencyLevel}). */
 export function paymentDueUrgencyClass(a: AccountResponse): string {
   return urgencyClass(paymentDueUrgencyLevel(a))
 }
@@ -515,12 +549,13 @@ export function closingDaysLeft(a: AccountResponse): string | undefined {
   return daysLeftText(a.closingDay)
 }
 
-/** Display order of account types in account pickers: credit first, savings last. */
+/** Display order of account types in account pickers: credit first, loans last. */
 const PICKER_TYPE_ORDER: Record<AccountType, number> = {
   CREDIT: 0,
   CHECKING: 1,
   CASH: 2,
   SAVINGS: 3,
+  LOAN: 4,
 }
 
 /** Picker label that tells apart accounts with the same name, e.g. "AmEx - Credit". */
@@ -528,7 +563,7 @@ export function accountOptionLabel(a: Pick<AccountResponse, 'name' | 'type'>): s
   return `${a.name} - ${typeLabel(a.type)}`
 }
 
-/** Accounts ordered for pickers: by type (Credit, Checking, Cash, Savings), then by name. Returns a new array. */
+/** Accounts ordered for pickers: by type (Credit, Checking, Cash, Savings, Loan), then by name. Returns a new array. */
 export function sortAccountsForPicker<T extends Pick<AccountResponse, 'name' | 'type'>>(accounts: T[]): T[] {
   return [...accounts].sort(
     (a, b) =>

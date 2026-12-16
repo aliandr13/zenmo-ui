@@ -1,4 +1,4 @@
-export type AccountType = 'CHECKING' | 'CASH' | 'SAVINGS' | 'CREDIT'
+export type AccountType = 'CHECKING' | 'CASH' | 'SAVINGS' | 'CREDIT' | 'LOAN'
 export type TxnStatus = 'PENDING' | 'POSTED'
 
 export interface RegisterRequest {
@@ -32,7 +32,14 @@ export interface AccountRequest {
   creditLimit?: number
   paymentDueDay?: number
   closingDay?: number
+  /** Ignored on create for a LOAN (its balance starts at −loanAmount); on PATCH a manual correction. */
   currentBalance?: number
+  /** LOAN only (#21): required on create, > 0. A PATCH moves the balance by the difference. */
+  loanAmount?: number
+  /** LOAN only: `YYYY-MM-DD`, required on create; can't move past the first payment's date. */
+  loanStartDate?: string
+  /** LOAN only, optional, > 0: prefills the payment form. Can be changed but not cleared. */
+  monthlyPayment?: number
 }
 
 /**
@@ -60,6 +67,54 @@ export interface AccountResponse {
   lastStatement?: StatementResponse | null
   /** Credit card whose latest closed period (closing date before today) has no statement yet. */
   statementMissing?: boolean
+  /** LOAN only (#21; null for other types). */
+  loanAmount?: number | null
+  loanStartDate?: string | null
+  monthlyPayment?: number | null
+  /** Principal of the loan's POSTED payments. */
+  loanPrincipalPaid?: number | null
+  /** Interest of the loan's POSTED payments. */
+  loanInterestPaid?: number | null
+}
+
+/** Body of `POST` / `PUT /api/accounts/{accountId}/loan-payments[/{id}]` (#21). Dates are `YYYY-MM-DD`. */
+export interface LoanPaymentRequest {
+  /** Not before the loan's start date. */
+  paymentDate: string
+  /** Required when `status` is POSTED (not before `paymentDate`); `null` for PENDING. */
+  postDate: string | null
+  status: TxnStatus
+  /** > 0. */
+  total: number
+  /** 0 ≤ interest ≤ total; principal = total − interest. */
+  interest: number
+  /** The paying account (same currency, not archived, not a loan); omit for past payments already in that account. */
+  fromAccountId?: string
+  interestCategoryId?: string
+}
+
+/** A loan payment, with the running totals of the history (pending payments included). */
+export interface LoanPaymentResponse {
+  id: string
+  accountId: string
+  paymentDate: string
+  postDate?: string | null
+  status: TxnStatus
+  total: number
+  interest: number
+  /** total − interest. */
+  principal: number
+  /** Loan amount − principal of this and all earlier payments. */
+  remaining: number
+  /** That principal / loan amount × 100. */
+  paidPercent: number
+  /** null: no paying account, or it was deleted (see `incomplete`). */
+  fromAccountId: string | null
+  transferId: string | null
+  interestCategoryId: string | null
+  /** Paid from an account that was deleted since: can only be deleted (PUT → 409). */
+  incomplete: boolean
+  createdAt: string
 }
 
 /**
@@ -141,6 +196,11 @@ export interface TxnResponse {
   transferId?: string | null
   /** For a transfer side: the other side's account (`null` if that account was deleted, or not a transfer). */
   counterpartAccountId?: string | null
+  /**
+   * Set when this row is a part of a loan payment (#21): edit it via `/api/accounts/{loan}/loan-payments`. The loan
+   * is `accountId`, or `counterpartAccountId` for the paying account's outgoing leg.
+   */
+  loanPaymentId?: string | null
 }
 
 /** Move `amount` (positive) from one account to another of the same currency (ZEN-054). */

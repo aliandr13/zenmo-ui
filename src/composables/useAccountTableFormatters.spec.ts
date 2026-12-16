@@ -4,8 +4,14 @@ import {
   cardUrgency,
   closingUrgencyClass,
   creditUtilizationByCurrency,
+  dueCell,
   formatDayHeader,
+  formatPercent,
   formatUtilizationLines,
+  loanPaidPercent,
+  loanRemaining,
+  paymentDueUrgencyClass,
+  typeLabel,
   isClosingDateQuiet,
   remainingUrgencyClass,
   sortByNeedsAttention,
@@ -357,5 +363,63 @@ describe('formatUtilizationLines (ZEN-079)', () => {
       { text: '10% (EUR)', cls: '' },
       { text: '25% (USD)', cls: 'text-danger fw-semibold' },
     ])
+  })
+})
+
+describe('loans (#22)', () => {
+  function loan(overrides: Partial<AccountResponse> = {}): AccountResponse {
+    return {
+      id: 'loan-1',
+      name: 'Car loan',
+      type: 'LOAN',
+      currency: 'USD',
+      currentBalance: -3929.93,
+      paymentDueDay: 16,
+      archived: false,
+      createdAt: '2024-03-16T00:00:00Z',
+      loanAmount: 32159.3,
+      loanStartDate: '2024-03-16',
+      monthlyPayment: 545.86,
+      loanPrincipalPaid: 28229.37,
+      loanInterestPaid: 2746.42,
+      ...overrides,
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 14, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('labels the type', () => {
+    expect(typeLabel('LOAN')).toBe('Loan')
+  })
+
+  it('remaining is the negated balance, never below 0, and only for loans', () => {
+    expect(loanRemaining(loan())).toBe(3929.93)
+    expect(loanRemaining(loan({ currentBalance: 0.004 }))).toBe(0)
+    expect(loanRemaining(card())).toBeUndefined()
+  })
+
+  it('paid % is the posted principal over the amount, kept within 0–100', () => {
+    expect(formatPercent(loanPaidPercent(loan()))).toBe('87.78%')
+    expect(loanPaidPercent(loan({ loanPrincipalPaid: null }))).toBe(0)
+    expect(loanPaidPercent(loan({ loanAmount: null }))).toBeUndefined()
+    expect(loanPaidPercent(card())).toBeUndefined()
+  })
+
+  it('formats a missing percentage as —', () => {
+    expect(formatPercent(undefined)).toBe('—')
+    expect(formatPercent(Number.NaN)).toBe('—')
+  })
+
+  it('shows the next due date of a loan, coloured while something is owed', () => {
+    expect(dueCell(loan())).toBe('December 16')
+    expect(paymentDueUrgencyClass(loan())).toBe('text-danger fw-semibold')
+    expect(paymentDueUrgencyClass(loan({ currentBalance: 0 }))).toBe('')
+    expect(dueCell(loan({ paymentDueDay: undefined }))).toBe('—')
   })
 })

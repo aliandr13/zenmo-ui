@@ -1,13 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { AccountResponse, StatementResponse } from '@/types/api'
-import { listAccounts } from '@/api/accounts'
+import { createAccount, getAccount, listAccounts, updateAccount } from '@/api/accounts'
 import AccountsView from './AccountsView.vue'
+
+/** The route's query: a test sets `edit` to open that account's edit form on mount. */
+const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 
 vi.mock('@/api/accounts')
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
-  useRouter: () => ({ replace: vi.fn() }),
+  useRoute: () => route,
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }))
 
 const listApi = vi.mocked(listAccounts)
@@ -194,5 +197,208 @@ describe('AccountsView credit table — total utilization like the Dashboard (#7
   it('shows — when no card has a limit', async () => {
     const total = await totalCell([{ ...credit('a1', 'Store', null), creditLimit: undefined }])
     expect(total.text()).toBe('—')
+  })
+})
+
+function loan(id: string, name: string, overrides: Partial<AccountResponse> = {}): AccountResponse {
+  return {
+    id,
+    name,
+    type: 'LOAN',
+    currency: 'USD',
+    currentBalance: -3929.93,
+    paymentDueDay: 16,
+    archived: false,
+    createdAt: '2024-03-16T00:00:00Z',
+    loanAmount: 32159.3,
+    loanStartDate: '2024-03-16',
+    monthlyPayment: 545.86,
+    loanPrincipalPaid: 28229.37,
+    loanInterestPaid: 2746.42,
+    ...overrides,
+  }
+}
+
+function loansTable(wrapper: ReturnType<typeof mount>) {
+  const section = wrapper.findAll('section').find((s) => s.find('h2').exists() && s.get('h2').text() === 'Loans')
+  return section?.find('table')
+}
+
+describe('AccountsView — Loans table (#22)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 14, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function mountLoans(accounts: AccountResponse[]) {
+    listApi.mockResolvedValue(accounts)
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('is hidden without loans', async () => {
+    const wrapper = await mountLoans([credit('a1', 'AmEx', null)])
+    expect(loansTable(wrapper)).toBeUndefined()
+  })
+
+  it('shows remaining, paid %, principal and interest paid and the next payment', async () => {
+    const wrapper = await mountLoans([credit('a1', 'AmEx', null), loan('l1', 'Car loan')])
+    const cells = loansTable(wrapper)!
+      .findAll('tbody tr')[0]!
+      .findAll('td')
+      .map((td) => td.text())
+    expect(cells).toEqual(['Car loan', '$3,929.93', '87.78%', '$28,229.37', '$2,746.42', 'December 16'])
+  })
+
+  it('colours the next payment like a card, while something is still owed', async () => {
+    const wrapper = await mountLoans([
+      loan('l1', 'Car loan'),
+      loan('l2', 'Paid off', { currentBalance: 0, loanPrincipalPaid: 32159.3 }),
+    ])
+    const rows = loansTable(wrapper)!.findAll('tbody tr')
+    const due = (i: number) => rows[i]!.findAll('td')[5]!
+    expect(due(0).classes()).toContain('text-danger')
+    expect(due(1).classes()).not.toContain('text-danger')
+    expect(due(1).text()).toBe('December 16')
+  })
+
+  it('sorts by a column and adds a total for loans in one currency', async () => {
+    const wrapper = await mountLoans([
+      loan('l1', 'Car loan'),
+      loan('l2', 'Bike loan', {
+        currentBalance: -500,
+        loanAmount: 1000,
+        loanPrincipalPaid: 500,
+        loanInterestPaid: 20,
+      }),
+    ])
+    const table = loansTable(wrapper)!
+    const names = () => table.findAll('tbody tr').map((tr) => tr.find('th, td').text())
+    expect(names()).toEqual(['Bike loan', 'Car loan', 'Total'])
+
+    const remainingHeader = table.findAll('thead button').find((b) => b.text().startsWith('Remaining'))!
+    await remainingHeader.trigger('click')
+    await remainingHeader.trigger('click')
+    expect(names()).toEqual(['Car loan', 'Bike loan', 'Total'])
+
+    const bodyRows = table.findAll('tbody tr')
+    const total = bodyRows[bodyRows.length - 1]!
+    expect(total.find('th').text()).toBe('Total')
+    // Paid % of the total: principal paid / amount of both loans.
+    expect(total.findAll('td').map((td) => td.text())).toEqual(['$4,429.93', '86.64%', '$28,729.37', '$2,766.42', ''])
+  })
+})
+
+describe('AccountsView — LOAN account form (#22)', () => {
+  beforeEach(() => {
+    vi.mocked(createAccount).mockReset()
+    vi.mocked(updateAccount).mockReset()
+    vi.mocked(getAccount).mockReset()
+  })
+  afterEach(() => {
+    route.query = {}
+  })
+
+  async function openAddLoan() {
+    listApi.mockResolvedValue([])
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Add account')!
+      .trigger('click')
+    await wrapper.get('#acc-type').setValue('LOAN')
+    return wrapper
+  }
+
+  async function setAmount(wrapper: ReturnType<typeof mount>, id: string, text: string) {
+    const el = wrapper.get(id)
+    await el.setValue(text)
+    await el.trigger('blur')
+  }
+
+  it('shows the loan fields instead of the balance and the credit fields', async () => {
+    const wrapper = await openAddLoan()
+    expect(wrapper.find('#acc-loan-amount').exists()).toBe(true)
+    expect(wrapper.find('#acc-loan-start').exists()).toBe(true)
+    expect(wrapper.find('#acc-loan-monthly').exists()).toBe(true)
+    expect(wrapper.find('#acc-loan-due').exists()).toBe(true)
+    expect(wrapper.find('#acc-balance').exists()).toBe(false)
+    expect(wrapper.find('#acc-limit').exists()).toBe(false)
+    expect(wrapper.find('#acc-closing').exists()).toBe(false)
+  })
+
+  it('creates a loan without a balance (the server starts it at −amount)', async () => {
+    const wrapper = await openAddLoan()
+    vi.mocked(createAccount).mockResolvedValue(loan('l1', 'Car loan'))
+    await wrapper.get('#acc-name').setValue('Car loan')
+    await setAmount(wrapper, '#acc-loan-amount', '32159.30')
+    await wrapper.get('#acc-loan-start').setValue('2024-03-16')
+    await setAmount(wrapper, '#acc-loan-monthly', '545.86')
+    await wrapper.get('#acc-loan-due').setValue('16')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(createAccount).toHaveBeenCalledWith({
+      name: 'Car loan',
+      type: 'LOAN',
+      currency: 'USD',
+      loanAmount: 32159.3,
+      loanStartDate: '2024-03-16',
+      monthlyPayment: 545.86,
+      paymentDueDay: 16,
+    })
+  })
+
+  it.each([
+    ['#acc-loan-amount', 'Loan amount is required'],
+    ['#acc-loan-start', 'Start date is required'],
+  ])('requires %s', async (skipped, message) => {
+    const wrapper = await openAddLoan()
+    await wrapper.get('#acc-name').setValue('Car loan')
+    if (skipped !== '#acc-loan-amount') await setAmount(wrapper, '#acc-loan-amount', '1000')
+    if (skipped !== '#acc-loan-start') await wrapper.get('#acc-loan-start').setValue('2024-03-16')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(message)
+    expect(createAccount).not.toHaveBeenCalled()
+  })
+
+  async function openEditLoan() {
+    const car = loan('l1', 'Car loan')
+    listApi.mockResolvedValue([car])
+    vi.mocked(getAccount).mockResolvedValue(car)
+    route.query = { edit: 'l1' }
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('edits a loan with a PATCH of the changed loan fields only', async () => {
+    const wrapper = await openEditLoan()
+    expect(wrapper.get<HTMLSelectElement>('#acc-type').element.disabled).toBe(true)
+    expect(wrapper.get<HTMLInputElement>('#acc-loan-start').element.value).toBe('2024-03-16')
+    vi.mocked(updateAccount).mockResolvedValue(loan('l1', 'Car loan'))
+
+    await setAmount(wrapper, '#acc-loan-monthly', '600')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(updateAccount).toHaveBeenCalledWith('l1', { monthlyPayment: 600 })
+  })
+
+  it("doesn't let the monthly payment be cleared (the server would keep it)", async () => {
+    const wrapper = await openEditLoan()
+    await setAmount(wrapper, '#acc-loan-monthly', '')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Monthly payment can be changed but not removed')
+    expect(updateAccount).not.toHaveBeenCalled()
   })
 })

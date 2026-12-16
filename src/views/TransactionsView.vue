@@ -96,8 +96,13 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
 }
 
 const accounts = ref<AccountResponse[]>([])
-/** Accounts for the dropdowns: Credit, Checking, Cash, Savings, then by name (ZEN-040). */
+/** Accounts for the dropdowns: Credit, Checking, Cash, Savings, Loan, then by name (ZEN-040). */
 const pickerAccounts = computed(() => sortAccountsForPicker(accounts.value))
+/**
+ * Accounts a transaction or transfer can use: not loans, whose money moves only through their payments (the API
+ * returns 400; #21).
+ */
+const formAccounts = computed(() => pickerAccounts.value.filter((a) => a.type !== 'LOAN'))
 const accountById = computed(() => new Map(accounts.value.map((a) => [a.id, a])))
 /** Account label with its type, e.g. "AmEx - Credit"; "Unknown account" if it isn't in the loaded list. */
 function accountLabel(accountId: string): string {
@@ -168,12 +173,12 @@ const isTransfer = computed(() => form.value.kind === 'TRANSFER')
 
 /** Transfer "From" choices: archived accounts are left out, unless the edited transfer already uses them. */
 const transferFromAccounts = computed(() =>
-  pickerAccounts.value.filter((a) => !a.archived || a.id === form.value.accountId),
+  formAccounts.value.filter((a) => !a.archived || a.id === form.value.accountId),
 )
 
 /** Transfer "To" choices: another, non-archived account in the From account's currency (same-currency only). */
 const transferToAccounts = computed(() =>
-  pickerAccounts.value.filter(
+  formAccounts.value.filter(
     (a) =>
       a.id !== form.value.accountId &&
       (!formCurrency.value || a.currency === formCurrency.value) &&
@@ -362,13 +367,55 @@ async function openAddForm() {
   editingTransferId.value = null
   form.value = newTxnForm()
   form.value.kind = lastAddedKind.value
-  // Viewing one account: a new transaction is most likely for it.
-  form.value.accountId = filters.value.accountId
+  // Viewing one account: a new transaction is most likely for it (not a loan: it takes no plain transactions).
+  if (formAccounts.value.some((a) => a.id === filters.value.accountId)) form.value.accountId = filters.value.accountId
   showForm.value = true
   await scrollToForm()
 }
 
+/**
+ * A loan payment to open in the loan's payments panel (#22): set when a row that is part of one is clicked; a new
+ * object each time, so clicking the same row again reopens it.
+ */
+const loanEditRequest = ref<{ paymentId: string; loanId: string } | null>(null)
+
+/**
+ * The loan a loan payment row belongs to: the row's own account, or for the paying account's outgoing leg (a
+ * transfer side with a negative amount) the other side's account.
+ */
+function loanOfRow(t: TxnResponse): string | null {
+  if (t.transferId && t.amount < 0) return t.counterpartAccountId ?? null
+  return t.accountId
+}
+
+/** Shows the loan of a loan payment row with that payment's edit form (its parts can't be edited as transactions). */
+function openLoanPayment(t: TxnResponse) {
+  const loanId = loanOfRow(t)
+  if (!loanId || !t.loanPaymentId) return
+  closeTxnForm()
+  loanEditRequest.value = { paymentId: t.loanPaymentId, loanId }
+  filters.value.accountId = loanId
+}
+
+// Another account selected: drop a request for a loan that isn't shown, so it doesn't reopen when the loan is shown
+// again later.
+watch(
+  () => filters.value.accountId,
+  (id) => {
+    if (loanEditRequest.value && loanEditRequest.value.loanId !== id) loanEditRequest.value = null
+  },
+)
+
+/** A statement or loan payment was saved or deleted in the summary card: a payment also adds or changes rows. */
+async function onSummaryChanged() {
+  await Promise.all([loadTxns(), refreshAccounts()])
+}
+
 async function openEditForm(t: TxnResponse) {
+  if (t.loanPaymentId) {
+    openLoanPayment(t)
+    return
+  }
   if (submitting.value || deleting.value) return
   formError.value = ''
   editingTxnId.value = t.id
@@ -525,7 +572,14 @@ async function confirmDelete(hide: (trigger?: string) => void) {
     <ErrorAlert v-model="error" class="mb-3" />
     <ErrorAlert v-model="lookupError" variant="warning" class="mb-3" />
 
-    <AccountSummaryCard v-if="selectedAccount" :account="selectedAccount" @statements-changed="refreshAccounts" />
+    <AccountSummaryCard
+      v-if="selectedAccount"
+      :account="selectedAccount"
+      :accounts="accounts"
+      :categories="categories"
+      :loan-edit-request="loanEditRequest"
+      @changed="onSummaryChanged"
+    />
 
     <div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3 transactions-toolbar">
       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -571,7 +625,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 :key="t.id"
                 class="txn-table-row"
                 :class="{ 'table-active': editingTxnId === t.id }"
-                title="Click to edit"
+                :title="t.loanPaymentId ? 'Part of a loan payment: click to edit the payment' : 'Click to edit'"
                 @click="openEditForm(t)"
               >
                 <td>{{ accountName(t.accountId) }}</td>
@@ -722,7 +776,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <BFormGroup v-else label="Account *" label-for="txn-account" class="mb-3">
               <select id="txn-account" v-model="form.accountId" class="form-select" required>
                 <option value="">Select</option>
-                <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
+                <option v-for="a in formAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
               </select>
             </BFormGroup>
             <BFormGroup v-if="!isTransfer" label="Category" label-for="txn-category" class="mb-3">
