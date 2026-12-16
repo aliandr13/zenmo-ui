@@ -122,7 +122,10 @@ async function loadHistory() {
     emit('last-payment-date', list[0]?.paymentDate ?? null)
     openPendingEdit()
   } catch (e) {
-    if (request === historyRequest) error.value = e instanceof Error ? e.message : 'Could not load the payments'
+    if (request !== historyRequest) return
+    error.value = e instanceof Error ? e.message : 'Could not load the payments'
+    // The payment asked for can't be opened now: drop it, or a later reload (e.g. after a save) would open it.
+    pendingEditId = null
   } finally {
     if (request === historyRequest) historyLoading.value = false
   }

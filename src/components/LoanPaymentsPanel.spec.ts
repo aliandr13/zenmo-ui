@@ -378,6 +378,21 @@ describe('LoanPaymentsPanel', () => {
       expect(wrapper.get<HTMLInputElement>('#loan-pay-date').element.value).toBe('2026-11-16')
     })
 
+    it('drops an edit request whose history load failed, so a later reload does not open it', async () => {
+      listApi.mockRejectedValue(new Error('Please retry'))
+      const wrapper = mountPanel({ editRequest: { paymentId: 'pay-1' } })
+      await flushPromises()
+      expect(wrapper.text()).toContain('Please retry')
+
+      // The same loan reloaded, e.g. after a transaction was saved on the page.
+      listApi.mockResolvedValue([payment()])
+      await wrapper.setProps({ account: { ...LOAN } })
+      await flushPromises()
+
+      expect(rows(wrapper)).toHaveLength(1)
+      expect(wrapper.find('form').exists()).toBe(false)
+    })
+
     it('opens a later edit request at once, and says when the payment is gone', async () => {
       listApi.mockResolvedValue([payment()])
       const wrapper = mountPanel()
