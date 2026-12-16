@@ -469,3 +469,69 @@ describe('AccountsView — LOAN account form (#22)', () => {
     expect(updateAccount).not.toHaveBeenCalled()
   })
 })
+
+describe('AccountsView — day of month fields', () => {
+  beforeEach(() => {
+    vi.mocked(createAccount).mockReset()
+  })
+
+  async function openAdd(type: 'CREDIT' | 'LOAN') {
+    listApi.mockResolvedValue([])
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Add account')!
+      .trigger('click')
+    await wrapper.get('#acc-type').setValue(type)
+    await wrapper.get('#acc-name').setValue('Test')
+    return wrapper
+  }
+
+  async function setAmount(wrapper: ReturnType<typeof mount>, id: string, text: string) {
+    const el = wrapper.get(id)
+    await el.setValue(text)
+    await el.trigger('blur')
+  }
+
+  async function submit(wrapper: ReturnType<typeof mount>) {
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+  }
+
+  it("rejects a loan's due day with decimals", async () => {
+    const wrapper = await openAdd('LOAN')
+    await setAmount(wrapper, '#acc-loan-amount', '1000')
+    await wrapper.get('#acc-loan-start').setValue('2024-03-16')
+    await wrapper.get('#acc-loan-due').setValue('15.5')
+    await submit(wrapper)
+
+    expect(wrapper.text()).toContain('Payment due day must be a whole number between 1 and 31')
+    expect(createAccount).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['#acc-due', '15.5', '15', 'Payment due day must be a whole number between 1 and 31'],
+    ['#acc-closing', '20', '15.5', 'Closing day must be a whole number between 1 and 31'],
+  ])("rejects a card's day with decimals (%s)", async (_, due, closing, message) => {
+    const wrapper = await openAdd('CREDIT')
+    await setAmount(wrapper, '#acc-limit', '5000')
+    await wrapper.get('#acc-due').setValue(due)
+    await wrapper.get('#acc-closing').setValue(closing)
+    await submit(wrapper)
+
+    expect(wrapper.text()).toContain(message)
+    expect(createAccount).not.toHaveBeenCalled()
+  })
+
+  it('still accepts whole days', async () => {
+    vi.mocked(createAccount).mockResolvedValue({} as AccountResponse)
+    const wrapper = await openAdd('CREDIT')
+    await setAmount(wrapper, '#acc-limit', '5000')
+    await wrapper.get('#acc-due').setValue('15')
+    await wrapper.get('#acc-closing').setValue('20')
+    await submit(wrapper)
+
+    expect(createAccount).toHaveBeenCalledWith(expect.objectContaining({ paymentDueDay: 15, closingDay: 20 }))
+  })
+})

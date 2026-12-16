@@ -491,6 +491,11 @@ function createPayload(f: AccountForm): AccountRequest {
   }
 }
 
+/** A day of the month, 1–31: a whole number (the input accepts decimals like 15.5, which the server rejects). */
+function isDayOfMonth(n: number | undefined): boolean {
+  return Number.isInteger(n) && n! >= 1 && n! <= 31
+}
+
 /** Validation of a loan's fields; '' when they are fine. A loan's balance is not entered (it follows its payments). */
 function loanFormError(f: AccountForm, orig: AccountForm | null): string {
   if (f.loanAmount == null) return 'Loan amount is required'
@@ -508,8 +513,8 @@ function loanFormError(f: AccountForm, orig: AccountForm | null): string {
   const due = f.paymentDueDay
   if (isEmptyNumber(due)) {
     if (orig && !isEmptyNumber(orig.paymentDueDay)) return 'Payment due day can be changed but not removed'
-  } else if (Number(due) < 1 || Number(due) > 31) {
-    return 'Payment due day must be between 1 and 31'
+  } else if (!isDayOfMonth(due)) {
+    return 'Payment due day must be a whole number between 1 and 31'
   }
   return ''
 }
@@ -539,13 +544,13 @@ async function submitAccount() {
       return
     }
     const due = form.value.paymentDueDay
-    if (due == null || Number.isNaN(due) || due < 1 || due > 31) {
-      formError.value = 'Payment due day must be between 1 and 31'
+    if (!isDayOfMonth(due)) {
+      formError.value = 'Payment due day must be a whole number between 1 and 31'
       return
     }
     const d = form.value.closingDay
-    if (d == null || Number.isNaN(d) || d < 1 || d > 31) {
-      formError.value = 'Closing day must be between 1 and 31'
+    if (!isDayOfMonth(d)) {
+      formError.value = 'Closing day must be a whole number between 1 and 31'
       return
     }
   }
