@@ -47,6 +47,9 @@ function setTheme(mode: 'light' | 'dark' | 'system') {
             <RouterLink to="/transactions" class="nav-link" active-class="active">Transactions</RouterLink>
           </li>
           <li class="nav-item">
+            <RouterLink to="/bills" class="nav-link" active-class="active">Bills</RouterLink>
+          </li>
+          <li class="nav-item">
             <RouterLink to="/categories" class="nav-link" active-class="active">Categories</RouterLink>
           </li>
         </BNavbarNav>

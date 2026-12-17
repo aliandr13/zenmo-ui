@@ -311,6 +311,7 @@ export function daysFromToday(date: Date): number {
  * the month's last day when the month is shorter, so day 31 is Feb 28 rather than rolling over into March.
  */
 function nextDayOfMonthInfo(dayOfMonth: number): {
+  date: Date
   days: number
   dateStr: string
   monthNum: number
@@ -343,7 +344,7 @@ function nextDayOfMonthInfo(dayOfMonth: number): {
   const days = calendarDaysBetweenUtc(todayY, todayM, todayD, ty, tm, td)
   const monthNum = tm + 1
 
-  return { days, dateStr, monthNum, dayNum: td }
+  return { date: targetDate, days, dateStr, monthNum, dayNum: td }
 }
 
 /** Next occurrence of `dayOfMonth` as a date only ("December 5", or "12/5" when compact); days left go in a tooltip. */
@@ -381,6 +382,16 @@ export function daysUntilPaymentDue(a: AccountResponse): number | null {
   return nextDayOfMonthInfo(a.paymentDueDay).days
 }
 
+/**
+ * A credit card's next payment due date (today or later) and the days until it; null without a due day. The date is
+ * shown whether or not something is owed (see `hasStatementBalanceOwed`).
+ */
+export function paymentDueNext(a: AccountResponse): UpcomingDate | null {
+  if (!hasDueDay(a)) return null
+  const { date, days } = nextDayOfMonthInfo(a.paymentDueDay)
+  return { date, days }
+}
+
 /** Days until next calendar occurrence of statement closing day; null if not credit. */
 export function daysUntilClosingDay(a: AccountResponse): number | null {
   if (a.type !== 'CREDIT' || a.closingDay == null) return null
@@ -389,10 +400,43 @@ export function daysUntilClosingDay(a: AccountResponse): number | null {
 
 export type DateUrgency = 'danger' | 'warning'
 
-/** The next payment of a loan (#22): its date and the calendar days until it (0 = today). */
-export interface LoanNextPayment {
+/** A coming date (local midnight) and the calendar days until it (0 = today). */
+export interface UpcomingDate {
   date: Date
   days: number
+}
+
+/** The next payment of a loan (#22): its date and the calendar days until it (0 = today). */
+export type LoanNextPayment = UpcomingDate
+
+/**
+ * A `YYYY-MM-DD` date from the API (e.g. a bill's `nextDueDate`) as a local date with the days until it; null when
+ * malformed. Parsed as a local date: `new Date(iso)` is UTC midnight, the day before west of UTC.
+ */
+export function upcomingFromIso(iso: string): UpcomingDate | null {
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return null
+  const date = new Date(y, m - 1, d)
+  return { date, days: daysFromToday(date) }
+}
+
+/** A coming date as "December 16", or "12/16" when compact; "—" when there is none. */
+export function upcomingDateCell(next: UpcomingDate | null, compact = false): string {
+  if (!next) return '—'
+  if (compact) return `${next.date.getMonth() + 1}/${next.date.getDate()}`
+  return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' }).format(next.date)
+}
+
+/** Days left until a coming date ("Today", "In 1 day", "In 3 days"), for a tooltip; undefined when there is none. */
+export function upcomingDaysLeft(next: UpcomingDate | null): string | undefined {
+  if (!next) return undefined
+  if (next.days === 0) return 'Today'
+  return `In ${next.days} day${next.days === 1 ? '' : 's'}`
+}
+
+/** Card urgency colours for a coming date (red within 3 days, yellow under 7); none when there is none. */
+export function upcomingUrgencyClass(next: UpcomingDate | null): string {
+  return next ? urgencyClass(dateUrgencyLevel(next.days)) : ''
 }
 
 /** Local date as `YYYY-MM-DD`. */
@@ -433,21 +477,17 @@ export function loanNextPayment(a: AccountResponse, lastPaymentDate?: string | n
 
 /** A loan's next payment date ("December 16", or "12/16" when compact); "—" when there is none. */
 export function loanNextPaymentCell(next: LoanNextPayment | null, compact = false): string {
-  if (!next) return '—'
-  if (compact) return `${next.date.getMonth() + 1}/${next.date.getDate()}`
-  return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' }).format(next.date)
+  return upcomingDateCell(next, compact)
 }
 
 /** Days left until a loan's next payment ("In 3 days"), for a tooltip; undefined when there is none. */
 export function loanNextPaymentDaysLeft(next: LoanNextPayment | null): string | undefined {
-  if (!next) return undefined
-  if (next.days === 0) return 'Today'
-  return `In ${next.days} day${next.days === 1 ? '' : 's'}`
+  return upcomingDaysLeft(next)
 }
 
 /** Card urgency colours for a loan's next payment (red within 3 days, yellow under 7); none when there is none. */
 export function loanNextPaymentUrgencyClass(next: LoanNextPayment | null): string {
-  return next ? urgencyClass(dateUrgencyLevel(next.days)) : ''
+  return upcomingUrgencyClass(next)
 }
 
 /**
