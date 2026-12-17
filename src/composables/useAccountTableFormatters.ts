@@ -382,16 +382,6 @@ export function daysUntilPaymentDue(a: AccountResponse): number | null {
   return nextDayOfMonthInfo(a.paymentDueDay).days
 }
 
-/**
- * A credit card's next payment due date (today or later) and the days until it; null without a due day. The date is
- * shown whether or not something is owed (see `hasStatementBalanceOwed`).
- */
-export function paymentDueNext(a: AccountResponse): UpcomingDate | null {
-  if (!hasDueDay(a)) return null
-  const { date, days } = nextDayOfMonthInfo(a.paymentDueDay)
-  return { date, days }
-}
-
 /** Days until next calendar occurrence of statement closing day; null if not credit. */
 export function daysUntilClosingDay(a: AccountResponse): number | null {
   if (a.type !== 'CREDIT' || a.closingDay == null) return null
@@ -427,16 +417,22 @@ export function upcomingDateCell(next: UpcomingDate | null, compact = false): st
   return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' }).format(next.date)
 }
 
-/** Days left until a coming date ("Today", "In 1 day", "In 3 days"), for a tooltip; undefined when there is none. */
+/**
+ * Days left until a coming date ("Today", "In 1 day", "In 3 days"), or past it ("Overdue by 2 days"), for a tooltip;
+ * undefined when there is none.
+ */
 export function upcomingDaysLeft(next: UpcomingDate | null): string | undefined {
   if (!next) return undefined
   if (next.days === 0) return 'Today'
-  return `In ${next.days} day${next.days === 1 ? '' : 's'}`
+  const n = Math.abs(next.days)
+  const span = `${n} day${n === 1 ? '' : 's'}`
+  return next.days < 0 ? `Overdue by ${span}` : `In ${span}`
 }
 
-/** Card urgency colours for a coming date (red within 3 days, yellow under 7); none when there is none. */
+/** Card urgency colours for a coming date (red within 3 days or past, yellow under 7); none when there is none. */
 export function upcomingUrgencyClass(next: UpcomingDate | null): string {
-  return next ? urgencyClass(dateUrgencyLevel(next.days)) : ''
+  if (!next) return ''
+  return urgencyClass(next.days < 0 ? 'danger' : dateUrgencyLevel(next.days))
 }
 
 /** Local date as `YYYY-MM-DD`. */

@@ -137,6 +137,7 @@ onMounted(async () => {
                       </td>
                       <td :class="upcomingUrgencyClass(p.next)" :title="upcomingDaysLeft(p.next)">
                         {{ upcomingDateCell(p.next, isNarrowViewport) }}
+                        <span v-if="p.overdue" class="badge text-bg-danger ms-1">Overdue</span>
                       </td>
                       <td class="text-end">{{ formatMoney(p.amount ?? undefined, p.currency) }}</td>
                       <td class="text-end">

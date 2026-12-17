@@ -2,7 +2,6 @@ import type { AccountResponse, BillResponse } from '@/types/api'
 import {
   hasStatementBalanceOwed,
   loanNextPayment,
-  paymentDueNext,
   statementRemaining,
   upcomingFromIso,
   type UpcomingDate,
@@ -27,7 +26,10 @@ export interface UpcomingPayment {
   name: string
   /** The account to open (cards and loans); null for a bill. */
   accountId: string | null
+  /** `days` < 0 only for an overdue card statement. */
   next: UpcomingDate
+  /** A card statement past its due date with something still owed (listed first, flagged). */
+  overdue: boolean
   /** null when unknown: a loan without a monthly payment. */
   amount: number | null
   currency: string
@@ -38,8 +40,11 @@ function inWindow(next: UpcomingDate | null): next is UpcomingDate {
 }
 
 /**
- * Everything due from today through {@link UPCOMING_WINDOW_DAYS} days ahead, soonest first (then by name):
- * - credit cards with something left on the latest statement (the Payment colour's rule); amount = what's left;
+ * Everything due from today through {@link UPCOMING_WINDOW_DAYS} days ahead, plus overdue card statements, soonest
+ * first (overdue ones on top), then by name:
+ * - credit cards with something left on the latest statement (the Payment colour's rule); amount = what's left,
+ *   date = that statement's due date. An overdue statement stays listed (flagged) until it is paid: money still
+ *   owed after the due date is what matters most, and the next due day may be weeks away;
  * - bills; amount = expected amount, date = the server's `nextDueDate` (due today still counts);
  * - loans with a next payment; amount = monthly payment.
  *
@@ -57,15 +62,16 @@ export function upcomingPayments(
   for (const a of accounts) {
     if (a.archived) continue
     if (a.type === 'CREDIT') {
-      if (!hasStatementBalanceOwed(a)) continue
-      const next = paymentDueNext(a)
-      if (!inWindow(next)) continue
+      if (!hasStatementBalanceOwed(a) || !a.lastStatement) continue
+      const next = upcomingFromIso(a.lastStatement.dueDate)
+      if (!next || next.days > UPCOMING_WINDOW_DAYS) continue
       rows.push({
         key: `card-${a.id}`,
         kind: 'card',
         name: a.name,
         accountId: a.id,
         next,
+        overdue: next.days < 0,
         amount: statementRemaining(a) ?? null,
         currency: a.currency,
       })
@@ -78,6 +84,7 @@ export function upcomingPayments(
         name: a.name,
         accountId: a.id,
         next,
+        overdue: false,
         amount: a.monthlyPayment ?? null,
         currency: a.currency,
       })
@@ -92,6 +99,7 @@ export function upcomingPayments(
       name: b.name,
       accountId: null,
       next,
+      overdue: false,
       amount: b.expectedAmount,
       currency: b.currency,
     })

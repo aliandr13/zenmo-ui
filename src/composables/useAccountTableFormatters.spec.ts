@@ -23,6 +23,9 @@ import {
   utilizationCell,
   utilizationLevel,
   utilizationValue,
+  upcomingDaysLeft,
+  upcomingFromIso,
+  upcomingUrgencyClass,
 } from './useAccountTableFormatters'
 
 function paidStatement(overrides: Partial<StatementResponse> = {}): StatementResponse {
@@ -468,5 +471,34 @@ describe('loans (#22)', () => {
     expect(loanNextPayment(card())).toBeNull()
     expect(loanNextPaymentCell(null)).toBe('—')
     expect(loanNextPaymentDaysLeft(null)).toBeUndefined()
+  })
+})
+
+describe('upcoming date helpers', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 16, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['2026-12-16', 'Today', 'text-danger fw-semibold'],
+    ['2026-12-17', 'In 1 day', 'text-danger fw-semibold'],
+    ['2026-12-22', 'In 6 days', 'text-warning fw-semibold'],
+    ['2026-12-23', 'In 7 days', ''],
+    ['2026-12-15', 'Overdue by 1 day', 'text-danger fw-semibold'],
+    ['2026-11-16', 'Overdue by 30 days', 'text-danger fw-semibold'],
+  ])('%s → "%s", "%s"', (iso, label, cls) => {
+    const next = upcomingFromIso(iso)
+    expect(upcomingDaysLeft(next)).toBe(label)
+    expect(upcomingUrgencyClass(next)).toBe(cls)
+  })
+
+  it('returns nothing for a malformed date', () => {
+    expect(upcomingFromIso('soon')).toBeNull()
+    expect(upcomingDaysLeft(null)).toBeUndefined()
+    expect(upcomingUrgencyClass(null)).toBe('')
   })
 })

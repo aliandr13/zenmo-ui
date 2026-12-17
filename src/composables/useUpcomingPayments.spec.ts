@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountResponse, BillResponse, StatementResponse } from '@/types/api'
 import { upcomingPayments } from './useUpcomingPayments'
 
-function statement(remaining: number): StatementResponse {
+function statement(remaining: number, dueDate: string): StatementResponse {
   return {
     id: 'stmt',
     accountId: 'card',
     closingDate: '2026-11-25',
-    dueDate: '2026-12-20',
+    dueDate,
     balance: 450,
     paid: 450 - remaining,
     remaining,
@@ -15,6 +15,7 @@ function statement(remaining: number): StatementResponse {
   }
 }
 
+/** A card whose latest statement is due on Dec `paymentDueDay`, 2026 (unless `lastStatement` is overridden). */
 function card(id: string, paymentDueDay: number, remaining: number, overrides: Partial<AccountResponse> = {}) {
   return {
     id,
@@ -26,7 +27,7 @@ function card(id: string, paymentDueDay: number, remaining: number, overrides: P
     closingDay: 25,
     archived: false,
     createdAt: '2026-01-01T00:00:00Z',
-    lastStatement: statement(remaining),
+    lastStatement: statement(remaining, `2026-12-${String(paymentDueDay).padStart(2, '0')}`),
     ...overrides,
   } satisfies AccountResponse
 }
@@ -91,6 +92,38 @@ describe('upcomingPayments', () => {
     )
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ kind: 'card', name: 'owed', accountId: 'owed', amount: 120.5, currency: 'USD' })
+  })
+
+  it("dates a card by its statement's due date, not the due day setting", () => {
+    const rows = upcomingPayments(
+      [
+        card('moved', 20, 100, { lastStatement: statement(100, '2026-12-18') }),
+        card('no-due-day', 20, 100, { paymentDueDay: undefined }),
+      ],
+      [],
+      new Map(),
+    )
+    expect(rows.map((r) => [r.name, r.next.date, r.overdue])).toEqual([
+      ['moved', new Date(2026, 11, 18), false],
+      ['no-due-day', new Date(2026, 11, 20), false],
+    ])
+  })
+
+  it('keeps an overdue card statement listed, flagged and first, however long ago it was due', () => {
+    const rows = upcomingPayments(
+      [
+        card('late', 20, 250, { lastStatement: statement(250, '2026-12-15') }),
+        card('very-late', 20, 80, { lastStatement: statement(80, '2026-10-20') }),
+        card('late-but-paid', 20, 0, { lastStatement: statement(0, '2026-12-15') }),
+      ],
+      [bill('today', '2026-12-16')],
+      new Map(),
+    )
+    expect(rows.map((r) => [r.name, r.next.days, r.overdue, r.amount])).toEqual([
+      ['very-late', -57, true, 80],
+      ['late', -1, true, 250],
+      ['today', 0, false, 80],
+    ])
   })
 
   it('uses the bill expected amount and currency, with or without a paying account', () => {

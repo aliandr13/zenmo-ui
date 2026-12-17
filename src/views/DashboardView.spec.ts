@@ -123,6 +123,31 @@ describe('DashboardView — Upcoming payments card (#25)', () => {
     expect(dates[0]!.attributes('title')).toBe('In 3 days')
   })
 
+  it('lists an overdue card statement first, in red with an Overdue badge', async () => {
+    accountsApi.mockResolvedValue([
+      account('Visa', 'CREDIT', {
+        paymentDueDay: 20,
+        lastStatement: {
+          id: 's1',
+          accountId: 'Visa',
+          closingDate: '2026-11-15',
+          dueDate: '2026-12-10',
+          balance: 300,
+          paid: 50,
+          remaining: 250,
+          status: 'OVERDUE',
+        },
+      }),
+    ])
+    billsApi.mockResolvedValue([bill('Rent', '2026-12-16')])
+    const wrapper = await mountDashboard()
+
+    expect(upcomingRows(wrapper)[0]).toEqual(['Visa', 'December 10 Overdue', '$250.00', 'Card'])
+    const date = upcomingCard(wrapper).get('tbody tr td:nth-child(2)')
+    expect(date.classes()).toContain('text-danger')
+    expect(date.attributes('title')).toBe('Overdue by 6 days')
+  })
+
   it('shows the empty state when nothing is due', async () => {
     billsApi.mockResolvedValue([bill('far', '2027-01-10')])
     const wrapper = await mountDashboard()
