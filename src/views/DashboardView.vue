@@ -46,9 +46,17 @@ const error = ref('')
 const bills = ref<BillResponse[]>([])
 /** Bills couldn't be loaded: shown in the Upcoming card only, the rest of the dashboard still works. */
 const billsError = ref('')
-const loanLastPaymentDates = ref(new Map<string, string | null>())
+/**
+ * Newest payment date per loan; null until loaded. Loaded after the page shows (one request per loan), and loans
+ * stay out of the Upcoming card until then: without the dates a loan already paid this month would show as due.
+ */
+const loanLastPaymentDates = ref<Map<string, string | null> | null>(null)
 
-const upcoming = computed(() => upcomingPayments(accounts.value, bills.value, loanLastPaymentDates.value))
+const upcoming = computed(() => {
+  const dates = loanLastPaymentDates.value
+  const list = dates ? accounts.value : accounts.value.filter((a) => a.type !== 'LOAN')
+  return upcomingPayments(list, bills.value, dates ?? new Map())
+})
 
 /** Where an Upcoming row leads: the account's transactions, or the Bills page. */
 function upcomingLink(p: UpcomingPayment) {
@@ -89,7 +97,8 @@ onMounted(async () => {
   else billsError.value = billsResult.reason instanceof Error ? billsResult.reason.message : 'Failed to load bills'
   if (accountsResult.status === 'fulfilled') {
     accounts.value = accountsResult.value
-    loanLastPaymentDates.value = await loadLoanLastPaymentDates(accounts.value)
+    // Not awaited: one slow loan history must not hold up the whole page.
+    loadLoanLastPaymentDates(accounts.value).then((dates) => (loanLastPaymentDates.value = dates))
   } else {
     error.value = accountsResult.reason instanceof Error ? accountsResult.reason.message : 'Failed to load'
   }

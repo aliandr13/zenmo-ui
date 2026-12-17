@@ -111,6 +111,23 @@ describe('DashboardView — Upcoming payments card (#25)', () => {
     ])
   })
 
+  it("shows the page without waiting for loan histories, and adds the loans once they're in", async () => {
+    accountsApi.mockResolvedValue([
+      account('Car loan', 'LOAN', { paymentDueDay: 18, loanAmount: 5000, monthlyPayment: 545.86 }),
+    ])
+    billsApi.mockResolvedValue([bill('Rent', '2026-12-20')])
+    let resolveHistory: (value: Awaited<ReturnType<typeof listLoanPayments>>) => void = () => {}
+    loanPaymentsApi.mockReturnValue(new Promise((resolve) => (resolveHistory = resolve)))
+    const wrapper = await mountDashboard()
+
+    expect(wrapper.text()).not.toContain('Loading…')
+    expect(upcomingRows(wrapper).map((r) => r[0])).toEqual(['Rent'])
+
+    resolveHistory([])
+    await flushPromises()
+    expect(upcomingRows(wrapper).map((r) => r[0])).toEqual(['Car loan', 'Rent'])
+  })
+
   it('colours dates by urgency: red within 3 days, yellow under 7, none later', async () => {
     billsApi.mockResolvedValue([bill('a', '2026-12-19'), bill('b', '2026-12-22'), bill('c', '2026-12-23')])
     const wrapper = await mountDashboard()
