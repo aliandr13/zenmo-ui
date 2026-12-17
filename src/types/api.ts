@@ -256,3 +256,32 @@ export interface TransactionsQuery {
   size?: number
   sort?: string[]
 }
+
+/** Body of `POST /api/bills` and `PUT /api/bills/{id}` (#24). PUT is a full replace: send every field. */
+export interface BillRequest {
+  /** Required, at most 200 characters; trimmed by the server. Unique per user, ignoring case (409). */
+  name: string
+  /** 1–31; a day past the month's end falls on its last day. */
+  dueDay: number
+  /** > 0, at most 2 decimals. */
+  expectedAmount: number
+  /** 3 letters, stored upper-case. Must match the paying account's currency. */
+  currency: string
+  /** Optional paying account: not a loan, not archived (unless the bill already uses it). `null` clears it. */
+  accountId?: string | null
+}
+
+/** A recurring monthly bill. Paid state per cycle comes with #38 (extra fields, same shape). */
+export interface BillResponse {
+  id: string
+  name: string
+  dueDay: number
+  expectedAmount: number
+  /** Always upper-case, e.g. "USD". */
+  currency: string
+  /** null: no paying account, or it was deleted. */
+  accountId: string | null
+  /** `YYYY-MM-DD`, today or later in the browser's zone (due today = still upcoming). Use it, don't recompute. */
+  nextDueDate: string
+  createdAt: string
+}

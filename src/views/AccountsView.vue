@@ -2,7 +2,8 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listAccounts, getAccount, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
-import { listLoanPayments } from '@/api/loanPayments'
+import { loadLoanLastPaymentDates } from '@/composables/loanLastPaymentDates'
+import { listBills } from '@/api/bills'
 import type { AccountPatchRequest, AccountRequest, AccountResponse, AccountType } from '@/types/api'
 import {
   closingCell,
@@ -237,28 +238,12 @@ const savingsCurrentBalanceTotal = computed(() =>
   savingsAccounts.value.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0),
 )
 const savingsPendingTotal = computed(() => savingsAccounts.value.reduce((sum, a) => sum + pendingAmount(a), 0))
-/**
- * Date of each loan's newest payment (pending included; null without payments), which decides whether this month is
- * already paid (see `loanNextPayment`). A loan whose history couldn't be loaded is missing: its next payment is then
- * this month's due date.
- */
+/** Date of each loan's newest payment (see `loadLoanLastPaymentDates`). */
 const loanLastPaymentDates = ref(new Map<string, string | null>())
 
 /** Next payment of a loan in the table, or null (no due day, paid off). */
 function nextLoanPayment(a: AccountResponse) {
   return loanNextPayment(a, loanLastPaymentDates.value.get(a.id))
-}
-
-/** Loads the newest payment date of every loan; a failure only leaves that loan out (logged). */
-async function loadLoanPaymentDates(loans: AccountResponse[]) {
-  const results = await Promise.allSettled(loans.map((a) => listLoanPayments(a.id)))
-  const dates = new Map<string, string | null>()
-  results.forEach((r, i) => {
-    // Newest first.
-    if (r.status === 'fulfilled') dates.set(loans[i]!.id, r.value[0]?.paymentDate ?? null)
-    else console.error('Could not load the payments of a loan', r.reason)
-  })
-  loanLastPaymentDates.value = dates
 }
 
 const sortedLoanAccounts = computed(() =>
@@ -317,6 +302,8 @@ const error = ref('')
 /** Validation and Save errors, shown in the form card next to the buttons (not at the page top, out of view). */
 const formError = ref('')
 const deleteError = ref('')
+/** Bills paid from the account in the delete modal; they keep existing without a paying account (null: unknown). */
+const deleteBillCount = ref<number | null>(null)
 const showForm = ref(false)
 const editingAccountId = ref<string | null>(null)
 const selectedAccountId = ref<string | null>(null)
@@ -372,8 +359,7 @@ async function load() {
   error.value = ''
   try {
     accounts.value = await listAccounts()
-    const loans = accounts.value.filter((a) => a.type === 'LOAN')
-    if (loans.length) await loadLoanPaymentDates(loans)
+    loanLastPaymentDates.value = await loadLoanLastPaymentDates(accounts.value)
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Failed to load'
   } finally {
@@ -580,9 +566,25 @@ async function submitAccount() {
 }
 
 function openDeleteAccountModal() {
-  if (!editingAccountId.value) return
+  const id = editingAccountId.value
+  if (!id) return
   deleteError.value = ''
+  deleteBillCount.value = null
   showDeleteModal.value = true
+  countBillsPaidFrom(id)
+}
+
+/** Counts the bills paid from the account for the delete warning; a failure only leaves the warning out (logged). */
+async function countBillsPaidFrom(accountId: string) {
+  try {
+    const bills = await listBills()
+    // The modal may have moved on to another account meanwhile.
+    if (editingAccountId.value === accountId) {
+      deleteBillCount.value = bills.filter((b) => b.accountId === accountId).length
+    }
+  } catch (e) {
+    console.error('Could not load the bills for the delete warning', e)
+  }
 }
 
 async function confirmDeleteAccount(hide: (trigger?: string) => void) {
@@ -1183,6 +1185,11 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
       header-close-class="btn-close-white"
     >
       <p class="mb-0">Are you sure you want to delete this account? This action cannot be undone.</p>
+      <BAlert v-if="deleteBillCount" :model-value="true" variant="warning" class="mt-3 mb-0 delete-bills-warning">
+        {{ deleteBillCount }} {{ deleteBillCount === 1 ? 'bill' : 'bills' }} will lose
+        {{ deleteBillCount === 1 ? 'its' : 'their' }}
+        paying account.
+      </BAlert>
       <ErrorAlert v-model="deleteError" class="mt-3 mb-0" />
       <template #footer="{ hide }">
         <BButton variant="secondary" :disabled="deleting" @click="hide('cancel')"> Cancel </BButton>
