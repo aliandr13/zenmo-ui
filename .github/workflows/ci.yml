@@ -1,5 +1,5 @@
 # Run the linter, the format check, the component tests and the type-checked production build
-# on pull requests and on pushes to main.
+# on pull requests and on pushes to main; docker-publish.yml calls it for a release tag before building the image.
 
 name: CI
 
@@ -7,6 +7,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
