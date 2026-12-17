@@ -2,7 +2,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { listAccounts } from '@/api/accounts'
-import type { AccountResponse, AccountType } from '@/types/api'
+import { listBills } from '@/api/bills'
+import type { AccountResponse, AccountType, BillResponse } from '@/types/api'
 import {
   closingCell,
   closingDaysLeft,
@@ -10,10 +11,21 @@ import {
   creditUtilizationByCurrency,
   dueCell,
   dueDaysLeft,
+  formatMoney,
   formatUtilizationLines,
   paymentDueUrgencyClass,
   typeLabel,
+  upcomingDateCell,
+  upcomingDaysLeft,
+  upcomingUrgencyClass,
 } from '@/composables/useAccountTableFormatters'
+import { loadLoanLastPaymentDates } from '@/composables/loanLastPaymentDates'
+import {
+  UPCOMING_KIND_LABELS,
+  UPCOMING_WINDOW_DAYS,
+  upcomingPayments,
+  type UpcomingPayment,
+} from '@/composables/useUpcomingPayments'
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import {
   nearestClosingAccount,
@@ -31,6 +43,17 @@ const isNarrowViewport = useNarrowViewport()
 const accounts = ref<AccountResponse[]>([])
 const loading = ref(true)
 const error = ref('')
+const bills = ref<BillResponse[]>([])
+/** Bills couldn't be loaded: shown in the Upcoming card only, the rest of the dashboard still works. */
+const billsError = ref('')
+const loanLastPaymentDates = ref(new Map<string, string | null>())
+
+const upcoming = computed(() => upcomingPayments(accounts.value, bills.value, loanLastPaymentDates.value))
+
+/** Where an Upcoming row leads: the account's transactions, or the Bills page. */
+function upcomingLink(p: UpcomingPayment) {
+  return p.accountId ? accountTransactionsLink({ id: p.accountId }) : { name: 'Bills' }
+}
 
 const nearestClosing = computed(() => nearestClosingAccount(accounts.value))
 const nearestDue = computed(() => nearestPaymentDueAccount(accounts.value))
@@ -40,7 +63,7 @@ const creditRemainingLines = computed(() => formatCurrencyTotals(totalsCreditRem
 const utilizationLines = computed(() => formatUtilizationLines(creditUtilizationByCurrency(accounts.value)))
 
 /** Transactions page with this account selected (summary card + last 30 days, ZEN-012). */
-function accountTransactionsLink(a: AccountResponse) {
+function accountTransactionsLink(a: Pick<AccountResponse, 'id'>) {
   return { name: 'Transactions', query: { accountId: a.id } }
 }
 
@@ -61,13 +84,16 @@ const overviewBadges = computed(() => {
 })
 
 onMounted(async () => {
-  try {
-    accounts.value = await listAccounts()
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to load'
-  } finally {
-    loading.value = false
+  const [accountsResult, billsResult] = await Promise.allSettled([listAccounts(), listBills()])
+  if (billsResult.status === 'fulfilled') bills.value = billsResult.value
+  else billsError.value = billsResult.reason instanceof Error ? billsResult.reason.message : 'Failed to load bills'
+  if (accountsResult.status === 'fulfilled') {
+    accounts.value = accountsResult.value
+    loanLastPaymentDates.value = await loadLoanLastPaymentDates(accounts.value)
+  } else {
+    error.value = accountsResult.reason instanceof Error ? accountsResult.reason.message : 'Failed to load'
   }
+  loading.value = false
 })
 </script>
 
@@ -84,6 +110,48 @@ onMounted(async () => {
       <p class="text-muted text-center">Loading…</p>
     </template>
     <template v-else>
+      <div class="row justify-content-center mb-4">
+        <div class="col-12 col-lg-10 col-xxl-8">
+          <div class="card rounded-3 shadow-sm upcoming-card">
+            <div class="card-header py-3 text-center">
+              <h4 class="my-0 fw-normal">Upcoming payments</h4>
+            </div>
+            <div class="card-body">
+              <ErrorAlert v-model="billsError" variant="warning" class="mb-3" />
+              <div v-if="upcoming.length" class="table-responsive">
+                <table class="table table-sm align-middle mb-0 upcoming-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Date</th>
+                      <th scope="col" class="text-end">Amount</th>
+                      <th scope="col" class="text-end">Kind</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="p in upcoming" :key="p.key">
+                      <td class="text-truncate upcoming-name">
+                        <RouterLink :to="upcomingLink(p)" class="link-body-emphasis text-decoration-none">{{
+                          p.name
+                        }}</RouterLink>
+                      </td>
+                      <td :class="upcomingUrgencyClass(p.next)" :title="upcomingDaysLeft(p.next)">
+                        {{ upcomingDateCell(p.next, isNarrowViewport) }}
+                      </td>
+                      <td class="text-end">{{ formatMoney(p.amount ?? undefined, p.currency) }}</td>
+                      <td class="text-end">
+                        <span class="badge text-bg-secondary">{{ UPCOMING_KIND_LABELS[p.kind] }}</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p v-else class="text-muted text-center mb-0">Nothing due in the next {{ UPCOMING_WINDOW_DAYS }} days</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <p v-if="!accounts.length" class="text-muted text-center mb-4">
         No accounts yet.
         <RouterLink to="/accounts" class="link-secondary">Add one</RouterLink>.
@@ -273,5 +341,9 @@ onMounted(async () => {
  */
 .card:has(.stretched-link):hover {
   border-color: var(--bs-primary-border-subtle);
+}
+
+.upcoming-name {
+  max-width: 14rem;
 }
 </style>
