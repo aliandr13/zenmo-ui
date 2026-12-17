@@ -26,7 +26,7 @@ Requires **Node.js `^22.22.0` or `>=24.11.0`** (see `engines` in `package.json`;
 npm run dev
 ```
 
-Open the URL shown (e.g. http://localhost:5173). Register or log in, then use Dashboard, Accounts, Transactions, and Categories.
+Open the URL shown (e.g. http://localhost:5173). Register or log in, then use Dashboard, Accounts, Transactions, Bills, and Categories.
 
 ## Build
 
