@@ -3,6 +3,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { AccountResponse, StatementResponse } from '@/types/api'
 import { createAccount, getAccount, listAccounts, updateAccount } from '@/api/accounts'
 import { listLoanPayments } from '@/api/loanPayments'
+import { listBills } from '@/api/bills'
 import AccountsView from './AccountsView.vue'
 
 /** The route's query: a test sets `edit` to open that account's edit form on mount. */
@@ -10,6 +11,7 @@ const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 
 vi.mock('@/api/accounts')
 vi.mock('@/api/loanPayments')
+vi.mock('@/api/bills')
 vi.mock('vue-router', () => ({
   useRoute: () => route,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -544,5 +546,88 @@ describe('AccountsView — day of month fields', () => {
     await submit(wrapper)
 
     expect(createAccount).toHaveBeenCalledWith(expect.objectContaining({ paymentDueDay: 15, closingDay: 20 }))
+  })
+})
+
+describe('AccountsView — bills paid from an account (#25)', () => {
+  const ModalStub = {
+    props: ['modelValue'],
+    template: '<div v-if="modelValue" class="modal-stub"><slot /></div>',
+  }
+  const chase: AccountResponse = {
+    id: 'chase',
+    name: 'Chase',
+    type: 'CHECKING',
+    currency: 'USD',
+    currentBalance: 1000,
+    archived: false,
+    createdAt: '2026-01-01T00:00:00Z',
+  }
+
+  function bill(id: string, accountId: string | null) {
+    return {
+      id,
+      name: id,
+      dueDay: 5,
+      expectedAmount: 10,
+      currency: 'USD',
+      accountId,
+      nextDueDate: '2027-01-05',
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+  }
+
+  beforeEach(() => {
+    vi.mocked(updateAccount).mockReset()
+    vi.mocked(getAccount).mockReset()
+    vi.mocked(listBills).mockReset()
+    listApi.mockResolvedValue([chase])
+    vi.mocked(getAccount).mockResolvedValue(chase)
+    route.query = { edit: 'chase' }
+  })
+  afterEach(() => {
+    route.query = {}
+  })
+
+  async function openDelete() {
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true, BModal: ModalStub } } })
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Delete')!
+      .trigger('click')
+    await flushPromises()
+    return wrapper.get('.modal-stub')
+  }
+
+  it('warns that the bills paid from the account lose their paying account', async () => {
+    vi.mocked(listBills).mockResolvedValue([bill('rent', 'chase'), bill('phone', 'chase'), bill('gym', 'other')])
+    const modal = await openDelete()
+
+    expect(modal.get('.delete-bills-warning').text()).toBe('2 bills will lose their paying account.')
+  })
+
+  it('shows no warning without such bills, or when the bills cannot be loaded', async () => {
+    vi.mocked(listBills).mockResolvedValue([bill('gym', null)])
+    expect((await openDelete()).find('.delete-bills-warning').exists()).toBe(false)
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(listBills).mockRejectedValue(new Error('down'))
+    expect((await openDelete()).find('.delete-bills-warning').exists()).toBe(false)
+    expect(consoleError).toHaveBeenCalled()
+    consoleError.mockRestore()
+  })
+
+  it("shows the server's message when bills block a currency change", async () => {
+    const message = 'Bills paid from this account use USD; change or unlink them before changing the currency'
+    vi.mocked(updateAccount).mockRejectedValue(new Error(message))
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    await wrapper.get('#acc-currency').setValue('EUR')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(updateAccount).toHaveBeenCalledWith('chase', { currency: 'EUR' })
+    expect(wrapper.get('#account-form').text()).toContain(message)
   })
 })
