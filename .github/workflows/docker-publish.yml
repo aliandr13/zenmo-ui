@@ -1,7 +1,7 @@
 # Build and push the UI (Caddy) image to GHCR for a version tag vX.Y.Z (#44; pushed by hand or by creating a GitHub
 # Release), linux/amd64, then prune old image versions so only the 5 latest remain. First: release-check (tag on main,
 # tag = version in package.json) and the CI workflow (ci.yml) on the tagged commit.
-# Image: ghcr.io/<owner>/zenmo-ui, tagged X.Y.Z, X.Y and latest; the GitHub Release is created when missing.
+# Image: ghcr.io/<owner>/zenmo-ui, tagged X.Y.Z and latest; the GitHub Release is created when missing.
 #
 # Set repository variable VITE_API_URL (Settings → Secrets and variables → Actions → Variables):
 #   - `relative` if Caddy in this image proxies /api to the backend on the same host:port
@@ -76,7 +76,8 @@ jobs:
           echo "VITE_API_URL=$URL" >> "$GITHUB_ENV"
           echo "Resolved VITE_API_URL for this run: $URL"
 
-      # vX.Y.Z → X.Y.Z, X.Y, and latest when release-check found it the newest tag
+      # vX.Y.Z → X.Y.Z, and latest when release-check found it the newest tag (no X.Y: a rebuilt old release would
+      # move it back)
       - name: Image tags
         id: meta
         uses: docker/metadata-action@v6
@@ -84,7 +85,6 @@ jobs:
           images: ghcr.io/${{ env.OWNER_LC }}/zenmo-ui
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ needs.release-check.outputs.latest }}
           flavor: latest=false
 
