@@ -106,9 +106,9 @@ CADDY_ACME_EMAIL=you@domain.tld docker compose up -d
 
 ## GitHub Actions and GHCR
 
-[.github/workflows/ci.yml](.github/workflows/ci.yml) runs lint, format check, tests and build on pull requests and on `main`. Images are published only for a **release**: when a tag `vX.Y.Z` is pushed to a commit on `main` (or a GitHub Release is created, which creates the tag), [.github/workflows/docker-publish.yml](.github/workflows/docker-publish.yml) checks that the tag equals `version` in `package.json`, runs CI on the tagged commit, builds the image, pushes it to **GitHub Container Registry** and creates the GitHub Release with generated notes (if it doesn't exist yet):
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs lint, format check, tests and build on pull requests and on `main`. Images are published only for a **release**: when a tag `vX.Y.Z` is pushed to a commit on `main` (or a GitHub Release is created with target `main`, which creates the tag; with another target the Release is left without an image), [.github/workflows/docker-publish.yml](.github/workflows/docker-publish.yml) checks that the tag equals `version` in `package.json`, runs CI on the tagged commit, builds the image, pushes it to **GitHub Container Registry** and creates the GitHub Release with generated notes (if it doesn't exist yet):
 
-- `ghcr.io/<lowercase-owner>/zenmo-ui:X.Y.Z`, `:X.Y` and `:latest`
+- `ghcr.io/<lowercase-owner>/zenmo-ui:X.Y.Z`, `:X.Y` and `:latest` (`latest` only for the highest tag, so rebuilding an older release doesn't move it back)
 
 To release, after the version bump is merged:
 
