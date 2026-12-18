@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import type { AccountResponse, PageTxnResponse, TxnResponse } from '@/types/api'
+import type { AccountResponse, BillResponse, PageTxnResponse, TxnResponse } from '@/types/api'
 import { listAccounts } from '@/api/accounts'
+import { listBills } from '@/api/bills'
 import { listCategories } from '@/api/categories'
 import { createTransaction, listTransactions, updateTransaction } from '@/api/transactions'
 import { createTransfer } from '@/api/transfers'
@@ -9,6 +10,7 @@ import { formatDayHeader } from '@/composables/useAccountTableFormatters'
 import TransactionsView from './TransactionsView.vue'
 
 vi.mock('@/api/accounts')
+vi.mock('@/api/bills')
 vi.mock('@/api/categories')
 vi.mock('@/api/transactions')
 vi.mock('@/api/transfers')
@@ -20,6 +22,13 @@ vi.mock('vue-router', () => ({
 const accountsApi = vi.mocked(listAccounts)
 const categoriesApi = vi.mocked(listCategories)
 const txnsApi = vi.mocked(listTransactions)
+const billsApi = vi.mocked(listBills)
+
+// No bills unless a test says otherwise.
+beforeEach(() => {
+  billsApi.mockReset()
+  billsApi.mockResolvedValue([])
+})
 
 const ACCOUNTS: AccountResponse[] = [
   {
@@ -354,5 +363,135 @@ describe('TransactionsView — loans (#22)', () => {
     await wrapper.get('#txn-from-account').setValue('chase')
     expect(options('#txn-from-account')).not.toContain('Car loan - Loan')
     expect(options('#txn-to-account')).not.toContain('Car loan - Loan')
+  })
+})
+
+describe('TransactionsView — bills (#38)', () => {
+  function bill(id: string, name: string, overrides: Partial<BillResponse> = {}): BillResponse {
+    return {
+      id,
+      name,
+      dueDay: 20,
+      expectedAmount: 45.5,
+      currency: 'USD',
+      accountId: null,
+      nextDueDate: '2026-12-20',
+      status: 'DUE',
+      paidThisCycle: 0,
+      lastPaidDate: null,
+      createdAt: '2026-01-01T00:00:00Z',
+      ...overrides,
+    }
+  }
+
+  const EURO: AccountResponse = { ...ACCOUNTS[1]!, id: 'euro', name: 'Euro', currency: 'EUR' }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 15, 12))
+    accountsApi.mockResolvedValue([...ACCOUNTS, EURO])
+    categoriesApi.mockResolvedValue([])
+    billsApi.mockResolvedValue([
+      bill('phone', 'Phone', { accountId: 'chase' }),
+      bill('rent', 'Rent', { expectedAmount: 900, currency: 'EUR' }),
+    ])
+    txnsApi.mockResolvedValue(page([]))
+    vi.mocked(createTransaction).mockReset()
+    vi.mocked(createTransaction).mockResolvedValue(txn('new', '2026-12-15'))
+    vi.mocked(updateTransaction).mockReset()
+    vi.mocked(updateTransaction).mockResolvedValue(txn('new', '2026-12-15'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function openAdd() {
+    const wrapper = await mountView()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Add transaction')!
+      .trigger('click')
+    await flushPromises()
+    return wrapper
+  }
+
+  const options = (wrapper: Awaited<ReturnType<typeof mountView>>) =>
+    wrapper.findAll('#txn-bill option').map((o) => o.text())
+
+  it('prefills the empty amount and account from the picked bill and sends its id', async () => {
+    const wrapper = await openAdd()
+    expect(options(wrapper)).toEqual(['None', 'Phone · $45.50', 'Rent · €900.00'])
+
+    await wrapper.get('#txn-bill').setValue('phone')
+
+    expect((wrapper.get('#txn-account').element as HTMLSelectElement).value).toBe('chase')
+    expect((wrapper.get('#txn-amount').element as HTMLInputElement).value).toBe('45.5')
+    // Only the bills in the account's currency are offered now.
+    expect(options(wrapper)).toEqual(['None', 'Phone · $45.50'])
+    await wrapper.get('form.transaction-form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(createTransaction)).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ accountId: 'chase', amount: -45.5, billId: 'phone' }),
+    )
+  })
+
+  it('keeps an amount and account already entered', async () => {
+    const wrapper = await openAdd()
+    await wrapper.get('#txn-account').setValue('amex')
+    const amount = wrapper.get('#txn-amount')
+    await amount.setValue('40')
+    await amount.trigger('blur')
+
+    await wrapper.get('#txn-bill').setValue('phone')
+
+    expect((wrapper.get('#txn-account').element as HTMLSelectElement).value).toBe('amex')
+    expect((wrapper.get('#txn-amount').element as HTMLInputElement).value).toBe('40')
+  })
+
+  it('offers a bill for an expense only, and unlinks it on another type or currency', async () => {
+    const wrapper = await openAdd()
+    await wrapper.get('#txn-bill').setValue('phone')
+
+    await wrapper.get('#txn-kind-income').setValue(true)
+    expect(wrapper.find('#txn-bill').exists()).toBe(false)
+    await wrapper.get('#txn-kind-expense').setValue(true)
+    expect((wrapper.get('#txn-bill').element as HTMLSelectElement).value).toBe('')
+
+    await wrapper.get('#txn-bill').setValue('phone')
+    await wrapper.get('#txn-account').setValue('euro')
+    expect((wrapper.get('#txn-bill').element as HTMLSelectElement).value).toBe('')
+  })
+
+  it('prefills the linked bill on edit, unlinks it when cleared, and tags linked rows', async () => {
+    txnsApi.mockResolvedValue(
+      page([
+        txn('Phone December', '2026-12-14', { accountId: 'chase', billId: 'phone' }),
+        txn('', '2026-12-13', { accountId: 'chase', billId: 'gone', description: undefined }),
+      ]),
+    )
+    const wrapper = await mountView()
+    const tags = wrapper.findAll('.txn-bill-tag')
+    expect(tags.map((t) => t.text())).toEqual(['Phone', 'Bill']) // a bill not in the list: generic tag
+    expect(tags[0]!.attributes('title')).toBe('Pays the bill Phone')
+
+    await wrapper.get('tr.txn-table-row').trigger('click')
+    expect((wrapper.get('#txn-bill').element as HTMLSelectElement).value).toBe('phone')
+    await wrapper.get('#txn-bill').setValue('')
+    await wrapper.get('form.transaction-form').trigger('submit')
+    await flushPromises()
+
+    expect(vi.mocked(updateTransaction)).toHaveBeenCalledExactlyOnceWith(
+      'Phone December',
+      expect.objectContaining({ billId: null }),
+    )
+  })
+
+  it('works without bills when they cannot be loaded', async () => {
+    billsApi.mockRejectedValue(new Error('Please retry'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const wrapper = await openAdd()
+
+    expect(wrapper.find('#txn-bill').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Please retry')
   })
 })

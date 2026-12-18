@@ -44,6 +44,9 @@ function bill(id: string, name: string, nextDueDate: string, overrides: Partial<
     currency: 'USD',
     accountId: null,
     nextDueDate,
+    status: 'DUE',
+    paidThisCycle: 0,
+    lastPaidDate: null,
     createdAt: '2026-01-01T00:00:00Z',
     ...overrides,
   }
@@ -131,10 +134,39 @@ describe('BillsView', () => {
       const wrapper = await mountView()
 
       expect(rows(wrapper)).toEqual([
-        ['gym', 'December 16', '$80.00', '—'],
-        ['Phone', 'December 18', '$80.00', 'Old checking (archived)'],
-        ['Rent', 'January 1', '$1,500.00', 'Chase'],
+        ['gym', 'December 16', 'Due', '$80.00', '—'],
+        ['Phone', 'December 18', 'Due', '$80.00', 'Old checking (archived)'],
+        ['Rent', 'January 1', 'Due', '$1,500.00', 'Chase'],
       ])
+    })
+
+    it('shows the paid state and puts paid bills after unpaid ones', async () => {
+      const wrapper = await mountView([
+        RENT,
+        bill('phone', 'Phone', '2027-01-18', {
+          status: 'PAID',
+          paidThisCycle: 75.5,
+          lastPaidDate: '2026-12-10',
+        }),
+        bill('water', 'Water', '2026-12-10', { status: 'OVERDUE', lastPaidDate: '2026-11-08' }),
+      ])
+
+      expect(rows(wrapper).map((r) => r.slice(0, 3))).toEqual([
+        ['Water', 'December 10', 'Overdue'],
+        ['Rent', 'January 1', 'Due'],
+        ['Phone', 'January 18', 'Paid$75.50'], // badge + amount (spaced by margin)
+      ])
+      expect(wrapper.findAll('.bill-paid').map((e) => e.text())).toEqual(['$75.50'])
+      const cells = wrapper.findAll('table.bill-table tbody tr td')
+      const status = wrapper.findAll('td.bill-status')
+      expect(status[0]!.get('.badge').classes()).toContain('text-bg-danger')
+      expect(status[0]!.attributes('title')).toBe('Last paid November 8')
+      expect(status[1]!.attributes('title')).toBe('No payment linked yet')
+      expect(status[2]!.get('.badge').classes()).toContain('text-bg-success')
+      expect(cells[1]!.classes()).toContain('text-danger') // overdue date
+      // A paid bill's date is next month's: no urgency colour.
+      const paidDue = wrapper.findAll('table.bill-table tbody tr')[2]!.findAll('td')[1]!
+      expect(paidDue.classes()).toEqual([])
     })
 
     it('colours the due date by urgency and tells the days left', async () => {
@@ -149,7 +181,7 @@ describe('BillsView', () => {
     it('shows — for a deleted paying account', async () => {
       const wrapper = await mountView([bill('b', 'Water', '2026-12-20', { accountId: 'deleted' })])
 
-      expect(rows(wrapper)[0]![3]).toBe('—')
+      expect(rows(wrapper)[0]![4]).toBe('—')
     })
 
     it('shows an empty state with an Add bill button', async () => {

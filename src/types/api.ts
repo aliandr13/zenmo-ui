@@ -178,6 +178,11 @@ export interface TxnRequest {
   description?: string
   merchant?: string
   status: TxnStatus
+  /**
+   * The bill this expense pays (#38): only with a negative amount, in the bill's currency (400 otherwise). PUT is a
+   * full replace: a missing or `null` `billId` unlinks the bill.
+   */
+  billId?: string | null
 }
 
 export interface TxnResponse {
@@ -201,6 +206,8 @@ export interface TxnResponse {
    * is `accountId`, or `counterpartAccountId` for the paying account's outgoing leg.
    */
   loanPaymentId?: string | null
+  /** The bill this expense pays (#38), or `null`. */
+  billId?: string | null
 }
 
 /** Move `amount` (positive) from one account to another of the same currency (ZEN-054). */
@@ -271,7 +278,14 @@ export interface BillRequest {
   accountId?: string | null
 }
 
-/** A recurring monthly bill. Paid state per cycle comes with #38 (extra fields, same shape). */
+/**
+ * Paid state of a bill in its current cycle (#38). The cycle of a due date runs from the day after the previous due
+ * date through the due date. `OVERDUE`: the cycle that just ended has no linked payment (the first payment after the
+ * due date settles it, late).
+ */
+export type BillStatus = 'PAID' | 'DUE' | 'OVERDUE'
+
+/** A recurring monthly bill, with its paid state computed from the linked expenses (#38). */
 export interface BillResponse {
   id: string
   name: string
@@ -281,7 +295,15 @@ export interface BillResponse {
   currency: string
   /** null: no paying account, or it was deleted. */
   accountId: string | null
-  /** `YYYY-MM-DD`, today or later in the browser's zone (due today = still upcoming). Use it, don't recompute. */
+  /**
+   * `YYYY-MM-DD` in the browser's zone; use it, don't recompute. `DUE`: today or later (due today = still upcoming);
+   * `PAID`: next month's due date; `OVERDUE`: the missed due date (before today).
+   */
   nextDueDate: string
+  status: BillStatus
+  /** Sum of the linked expenses (posted and pending) dated in the current cycle, positive. */
+  paidThisCycle: number
+  /** `YYYY-MM-DD` of the newest linked expense, or `null`. */
+  lastPaidDate: string | null
   createdAt: string
 }

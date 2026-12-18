@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
-import type { AccountResponse, StatementResponse } from '@/types/api'
+import type { AccountResponse, BillResponse, StatementResponse } from '@/types/api'
 import { createAccount, getAccount, listAccounts, updateAccount } from '@/api/accounts'
 import { listLoanPayments } from '@/api/loanPayments'
 import { listBills } from '@/api/bills'
@@ -564,7 +564,7 @@ describe('AccountsView — bills paid from an account (#25)', () => {
     createdAt: '2026-01-01T00:00:00Z',
   }
 
-  function bill(id: string, accountId: string | null) {
+  function bill(id: string, accountId: string | null): BillResponse {
     return {
       id,
       name: id,
@@ -573,6 +573,9 @@ describe('AccountsView — bills paid from an account (#25)', () => {
       currency: 'USD',
       accountId,
       nextDueDate: '2027-01-05',
+      status: 'DUE',
+      paidThisCycle: 0,
+      lastPaidDate: null,
       createdAt: '2026-01-01T00:00:00Z',
     }
   }

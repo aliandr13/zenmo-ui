@@ -6,8 +6,9 @@ import { createTransfer, updateTransfer, deleteTransfer } from '@/api/transfers'
 import { listAccounts } from '@/api/accounts'
 import { NetworkError } from '@/api/client'
 import { listCategories } from '@/api/categories'
+import { listBills } from '@/api/bills'
 import type { TransferRequest, TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
-import type { AccountResponse, CategoryResponse } from '@/types/api'
+import type { AccountResponse, BillResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
 import AmountInput from '@/components/AmountInput.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
@@ -16,6 +17,7 @@ import {
   typeLabel,
   formatBalanceAbs,
   formatDayHeader,
+  formatMoney,
   sortAccountsForPicker,
 } from '@/composables/useAccountTableFormatters'
 import { BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
@@ -61,6 +63,8 @@ function newTxnForm() {
     description: '',
     status: 'POSTED' as TxnStatus,
     merchant: '',
+    /** Expense only: the bill it pays (#38); '' = none. */
+    billId: '',
   }
 }
 
@@ -92,6 +96,7 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
     description: t.description ?? '',
     status: t.status,
     merchant: t.merchant ?? '',
+    billId: t.billId ?? '',
   }
 }
 
@@ -119,6 +124,9 @@ function accountType(accountId: string): string {
   return a ? typeLabel(a.type) : '—'
 }
 const categories = ref<CategoryResponse[]>([])
+/** For the Bill select and the bill tag on linked rows (#38); empty when they could not be loaded. */
+const bills = ref<BillResponse[]>([])
+const billById = computed(() => new Map(bills.value.map((b) => [b.id, b])))
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -170,6 +178,48 @@ const pendingDeleteTransferId = ref<string | null>(null)
 const formCurrency = computed(() => accounts.value.find((a) => a.id === form.value.accountId)?.currency ?? '')
 
 const isTransfer = computed(() => form.value.kind === 'TRANSFER')
+
+/**
+ * Bills an expense can pay: those in the account's currency (the API rejects another one; all of them while no
+ * account is chosen), plus the one it already pays.
+ */
+const billChoices = computed(() =>
+  bills.value.filter(
+    (b) =>
+      b.id === form.value.billId ||
+      !formCurrency.value ||
+      b.currency.toUpperCase() === formCurrency.value.toUpperCase(),
+  ),
+)
+
+/**
+ * Picking a bill fills in what is still empty: the amount with its expected amount and the account with its paying
+ * account (when that one can take a transaction). Only reacts to the user changing the bill in the open form.
+ */
+watch(
+  () => [form.value, form.value.billId] as const,
+  ([f, billId], [oldF]) => {
+    if (f !== oldF || !billId) return
+    const bill = billById.value.get(billId)
+    if (!bill) return
+    if (!f.amount) f.amount = bill.expectedAmount
+    if (!f.accountId && bill.accountId && formAccounts.value.some((a) => a.id === bill.accountId && !a.archived)) {
+      f.accountId = bill.accountId
+    }
+  },
+)
+
+/** Only an expense in the bill's currency pays a bill (400 otherwise): another type or currency unlinks it. */
+watch(
+  () => [form.value, form.value.kind, formCurrency.value] as const,
+  ([f, kind, currency], [oldF]) => {
+    if (f !== oldF || !f.billId) return
+    const bill = billById.value.get(f.billId)
+    if (kind !== 'EXPENSE' || (bill && currency && bill.currency.toUpperCase() !== currency.toUpperCase())) {
+      f.billId = ''
+    }
+  },
+)
 
 /** Transfer "From" choices: archived accounts are left out, unless the edited transfer already uses them. */
 const transferFromAccounts = computed(() =>
@@ -251,6 +301,15 @@ function transferLabel(t: TxnResponse): string {
   return t.amount < 0 ? `To ${other}` : `From ${other}`
 }
 
+/** Bills are optional on this page: without them there is no Bill select and no bill tag. */
+async function loadBills() {
+  try {
+    bills.value = await listBills()
+  } catch (e) {
+    console.error('Could not load bills', e)
+  }
+}
+
 async function loadAccountsAndCategories() {
   try {
     const [a, c] = await Promise.all([listAccounts(), listCategories()])
@@ -303,6 +362,7 @@ async function loadTxns() {
 
 onMounted(() => {
   loadAccountsAndCategories()
+  loadBills()
   loadTxns()
 })
 
@@ -473,6 +533,8 @@ async function submitTxn() {
     description: form.value.description.trim() || undefined,
     status: form.value.status,
     merchant: form.value.merchant || undefined,
+    // Full replace: null unlinks the bill.
+    billId: form.value.kind === 'EXPENSE' && form.value.billId ? form.value.billId : null,
   }
   try {
     if (editingTxnId.value) {
@@ -658,7 +720,13 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                     <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}</span
                   ><template v-if="t.description"> · {{ t.description }}</template>
                 </td>
-                <td v-else>{{ t.description || '—' }}</td>
+                <td v-else>
+                  <span
+                    v-if="t.billId"
+                    class="badge text-bg-light border me-1 txn-bill-tag"
+                    :title="`Pays the bill ${billById.get(t.billId)?.name ?? ''}`.trim()"
+                    >{{ billById.get(t.billId)?.name ?? 'Bill' }}</span>{{ t.description || (t.billId ? '' : '—') }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -778,6 +846,21 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               <select id="txn-account" v-model="form.accountId" class="form-select" required>
                 <option value="">Select</option>
                 <option v-for="a in formAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
+              </select>
+            </BFormGroup>
+            <BFormGroup
+              v-if="form.kind === 'EXPENSE' && (bills.length || form.billId)"
+              label="Bill"
+              label-for="txn-bill"
+              class="mb-3"
+              description="Marks the bill paid for its current cycle."
+            >
+              <select id="txn-bill" v-model="form.billId" class="form-select">
+                <option value="">None</option>
+                <option v-for="b in billChoices" :key="b.id" :value="b.id">
+                  {{ b.name }} · {{ formatMoney(b.expectedAmount, b.currency) }}
+                </option>
+                <option v-if="form.billId && !billById.has(form.billId)" :value="form.billId">Unknown bill</option>
               </select>
             </BFormGroup>
             <BFormGroup v-if="!isTransfer" label="Category" label-for="txn-category" class="mb-3">

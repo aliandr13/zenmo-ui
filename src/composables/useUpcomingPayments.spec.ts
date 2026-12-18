@@ -58,6 +58,9 @@ function bill(id: string, nextDueDate: string, overrides: Partial<BillResponse> 
     currency: 'USD',
     accountId: null,
     nextDueDate,
+    status: 'DUE',
+    paidThisCycle: 0,
+    lastPaidDate: null,
     createdAt: '2026-01-01T00:00:00Z',
     ...overrides,
   }
@@ -123,6 +126,22 @@ describe('upcomingPayments', () => {
       ['very-late', -57, true, 80],
       ['late', -1, true, 250],
       ['today', 0, false, 80],
+    ])
+  })
+
+  it('keeps an overdue bill listed and flagged, and leaves a paid one out (#38)', () => {
+    const rows = upcomingPayments(
+      [],
+      [
+        bill('missed', '2026-11-20', { status: 'OVERDUE' }),
+        bill('paid', '2026-12-20', { status: 'PAID', paidThisCycle: 80 }),
+        bill('due', '2026-12-18'),
+      ],
+      new Map(),
+    )
+    expect(rows.map((r) => [r.name, r.next.days, r.overdue])).toEqual([
+      ['missed', -26, true],
+      ['due', 2, false],
     ])
   })
 
