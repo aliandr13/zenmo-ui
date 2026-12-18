@@ -486,6 +486,20 @@ describe('TransactionsView — bills (#38)', () => {
     )
   })
 
+  it('unlinks a bill it could not load when the expense moves to another currency', async () => {
+    billsApi.mockRejectedValue(new Error('Please retry'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    txnsApi.mockResolvedValue(page([txn('Phone December', '2026-12-14', { accountId: 'chase', billId: 'phone' })]))
+    const wrapper = await mountView()
+    await wrapper.get('tr.txn-table-row').trigger('click')
+    expect(options(wrapper)).toEqual(['None', 'Unknown bill'])
+
+    await wrapper.get('#txn-account').setValue('amex') // same currency: kept
+    expect((wrapper.get('#txn-bill').element as HTMLSelectElement).value).toBe('phone')
+    await wrapper.get('#txn-account').setValue('euro')
+    expect(wrapper.find('#txn-bill').exists()).toBe(false) // unlinked, and no bills to offer
+  })
+
   it('works without bills when they cannot be loaded', async () => {
     billsApi.mockRejectedValue(new Error('Please retry'))
     vi.spyOn(console, 'error').mockImplementation(() => {})

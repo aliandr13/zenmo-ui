@@ -65,6 +65,8 @@ function newTxnForm() {
     merchant: '',
     /** Expense only: the bill it pays (#38); '' = none. */
     billId: '',
+    /** The linked bill's currency when the bill list doesn't have it (the edited row's, checked by the API). */
+    billCurrency: '',
   }
 }
 
@@ -97,6 +99,7 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
     status: t.status,
     merchant: t.merchant ?? '',
     billId: t.billId ?? '',
+    billCurrency: t.billId ? t.currency : '',
   }
 }
 
@@ -214,8 +217,8 @@ watch(
   () => [form.value, form.value.kind, formCurrency.value] as const,
   ([f, kind, currency], [oldF]) => {
     if (f !== oldF || !f.billId) return
-    const bill = billById.value.get(f.billId)
-    if (kind !== 'EXPENSE' || (bill && currency && bill.currency.toUpperCase() !== currency.toUpperCase())) {
+    const billCurrency = billById.value.get(f.billId)?.currency ?? f.billCurrency
+    if (kind !== 'EXPENSE' || (billCurrency && currency && billCurrency.toUpperCase() !== currency.toUpperCase())) {
       f.billId = ''
     }
   },
