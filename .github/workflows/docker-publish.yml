@@ -1,6 +1,7 @@
-# Build and push UI (Caddy) image to GHCR on merge to main (linux/amd64), then prune old image
-# versions so only the 5 latest remain.
-# Image: ghcr.io/<owner>/zenmo-ui
+# Build and push the UI (Caddy) image to GHCR for a version tag vX.Y.Z (#44; pushed by hand or by creating a GitHub
+# Release), linux/amd64, then prune old image versions so only the 5 latest remain. First: release-check (tag on main,
+# tag = version in package.json) and the CI workflow (ci.yml) on the tagged commit.
+# Image: ghcr.io/<owner>/zenmo-ui, tagged X.Y.Z and latest; the GitHub Release is created when missing.
 #
 # Set repository variable VITE_API_URL (Settings → Secrets and variables → Actions → Variables):
 #   - `relative` if Caddy in this image proxies /api to the backend on the same host:port
@@ -11,20 +12,54 @@ name: Publish Docker image
 
 on:
   push:
-    branches: [main]
+    tags: ['v*.*.*']
 
 permissions:
   contents: read
-  packages: write
-  actions: write # BuildKit GHA cache (cache-to type=gha)
 
 concurrency:
   group: docker-publish-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # one run per tag; never stop a push halfway
 
 jobs:
-  publish:
+  release-check:
     runs-on: ubuntu-latest
+    outputs:
+      latest: ${{ steps.newest.outputs.latest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history, so origin/main is there for the ancestry check
+
+      # Tag filters can't name a branch: a tag on a feature branch would publish too.
+      - name: Tagged commit is on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main"; exit 1; }
+
+      - name: Tag matches the version in package.json
+        run: |
+          version=$(jq -r .version package.json)
+          test "v$version" = "$GITHUB_REF_NAME" \
+            || { echo "::error file=package.json::tag $GITHUB_REF_NAME != v$version (version)"; exit 1; }
+
+      # latest only for the highest vX.Y.Z tag, so re-running an older release can't move latest backwards.
+      - name: Is this the newest release
+        id: newest
+        run: |
+          newest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "latest=$([ "$newest" = "$GITHUB_REF_NAME" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "newest tag: $newest"
+
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [release-check, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release
+      packages: write
     steps:
       - uses: actions/checkout@v7
 
@@ -41,6 +76,18 @@ jobs:
           echo "VITE_API_URL=$URL" >> "$GITHUB_ENV"
           echo "Resolved VITE_API_URL for this run: $URL"
 
+      # vX.Y.Z → X.Y.Z, and latest when release-check found it the newest tag (no X.Y: a rebuilt old release would
+      # move it back)
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ env.OWNER_LC }}/zenmo-ui
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ needs.release-check.outputs.latest }}
+          flavor: latest=false
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -51,6 +98,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # No BuildKit GHA cache: a tag run's cache is scoped to that tag, so the next release could never read it
+      # (and mode=max would fill the repo's 10 GB cache limit, evicting the Maven/npm caches). Releases are rare.
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
@@ -61,11 +110,17 @@ jobs:
           provenance: false # one GHCR version per push (no attestation manifests), see cleanup job
           build-args: |
             VITE_API_URL=${{ env.VITE_API_URL }}
-          tags: |
-            ghcr.io/${{ env.OWNER_LC }}/zenmo-ui:${{ github.sha }}
-            ghcr.io/${{ env.OWNER_LC }}/zenmo-ui:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      # Skipped when the tag came from a Release made in the UI (it exists already).
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \
+                 --latest=${{ needs.release-check.outputs.latest }}
 
   cleanup:
     needs: publish
