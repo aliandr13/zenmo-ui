@@ -331,7 +331,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                   <span class="badge" :class="STATUS_BADGES[b.status].variant">{{
                     STATUS_BADGES[b.status].label
                   }}</span>
-                  <span v-if="b.paidThisCycle > 0" class="small text-muted ms-1 bill-paid">{{
+                  <span v-if="b.status === 'PAID'" class="small text-muted ms-1 bill-paid">{{
                     formatMoney(b.paidThisCycle, b.currency)
                   }}</span>
                 </td>

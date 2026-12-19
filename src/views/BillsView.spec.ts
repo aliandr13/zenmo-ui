@@ -148,7 +148,8 @@ describe('BillsView', () => {
           paidThisCycle: 75.5,
           lastPaidDate: '2026-12-10',
         }),
-        bill('water', 'Water', '2026-12-10', { status: 'OVERDUE', lastPaidDate: '2026-11-08' }),
+        // An amount shows only next to Paid: next to Overdue it would read as the amount overdue.
+        bill('water', 'Water', '2026-12-10', { status: 'OVERDUE', paidThisCycle: 40, lastPaidDate: '2026-11-08' }),
       ])
 
       expect(rows(wrapper).map((r) => r.slice(0, 3))).toEqual([

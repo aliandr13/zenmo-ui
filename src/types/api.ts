@@ -280,9 +280,8 @@ export interface BillRequest {
 
 /**
  * Paid state of a bill in its current cycle (#38). The cycle of a due date runs from the day after the previous due
- * date through the due date. `OVERDUE`: the cycle that just ended has no linked payment and no late one yet (a payment
- * dated nearer the missed due date than the next settles it; a later one pays the current cycle, shown in
- * `paidThisCycle`, and the missed cycle is dropped once the current one ends).
+ * date through the due date. `OVERDUE`: nothing is linked in the cycle that just ended nor since (the next payment,
+ * whatever its date, settles it, late; a missed cycle is dropped once the next one ends).
  */
 export type BillStatus = 'PAID' | 'DUE' | 'OVERDUE'
 
@@ -302,7 +301,10 @@ export interface BillResponse {
    */
   nextDueDate: string
   status: BillStatus
-  /** Sum of the linked expenses (posted and pending) dated in the current cycle, positive. */
+  /**
+   * Sum of the linked expenses (posted and pending) dated in the current cycle, positive; a late payment for the
+   * missed cycle before is not included. Non-zero only when `PAID`.
+   */
   paidThisCycle: number
   /** `YYYY-MM-DD` of the newest linked expense, or `null`. */
   lastPaidDate: string | null
