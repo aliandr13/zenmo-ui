@@ -46,7 +46,7 @@ function inWindow(next: UpcomingDate | null): next is UpcomingDate {
  *   date = that statement's due date. An overdue statement stays listed (flagged) until it is paid: money still
  *   owed after the due date is what matters most, and the next due day may be weeks away;
  * - unpaid bills; amount = expected amount, date = the server's `nextDueDate` (due today still counts). An `OVERDUE`
- *   bill stays listed (flagged) with its missed due date until a payment is linked (#38); a `PAID` one is left out
+ *   bill stays listed (flagged) with its missed due date until it is settled (#38); a `PAID` one is left out
  *   (its `nextDueDate` is next month's anyway);
  * - loans with a next payment; amount = monthly payment.
  *
