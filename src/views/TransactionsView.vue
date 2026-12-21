@@ -6,8 +6,9 @@ import { createTransfer, updateTransfer, deleteTransfer } from '@/api/transfers'
 import { listAccounts } from '@/api/accounts'
 import { NetworkError } from '@/api/client'
 import { listCategories } from '@/api/categories'
+import { listBills } from '@/api/bills'
 import type { TransferRequest, TxnRequest, TxnResponse, TxnStatus } from '@/types/api'
-import type { AccountResponse, CategoryResponse } from '@/types/api'
+import type { AccountResponse, BillResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
 import AmountInput from '@/components/AmountInput.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
@@ -16,6 +17,7 @@ import {
   typeLabel,
   formatBalanceAbs,
   formatDayHeader,
+  formatMoney,
   sortAccountsForPicker,
 } from '@/composables/useAccountTableFormatters'
 import { BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
@@ -61,6 +63,12 @@ function newTxnForm() {
     description: '',
     status: 'POSTED' as TxnStatus,
     merchant: '',
+    /** Expense only: whether it pays a bill (#38); shows the Bill select. Unchecked = no bill. */
+    paysBill: false,
+    /** The bill it pays when `paysBill`; '' = none chosen yet. */
+    billId: '',
+    /** The linked bill's currency when the bill list doesn't have it (the edited row's, checked by the API). */
+    billCurrency: '',
   }
 }
 
@@ -92,6 +100,9 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
     description: t.description ?? '',
     status: t.status,
     merchant: t.merchant ?? '',
+    paysBill: !!t.billId,
+    billId: t.billId ?? '',
+    billCurrency: t.billId ? t.currency : '',
   }
 }
 
@@ -119,6 +130,9 @@ function accountType(accountId: string): string {
   return a ? typeLabel(a.type) : '—'
 }
 const categories = ref<CategoryResponse[]>([])
+/** For the Bill select and the bill tag on linked rows (#38); empty when they could not be loaded. */
+const bills = ref<BillResponse[]>([])
+const billById = computed(() => new Map(bills.value.map((b) => [b.id, b])))
 const page = ref<{ content: TxnResponse[]; totalElements: number; number: number; totalPages: number } | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -170,6 +184,62 @@ const pendingDeleteTransferId = ref<string | null>(null)
 const formCurrency = computed(() => accounts.value.find((a) => a.id === form.value.accountId)?.currency ?? '')
 
 const isTransfer = computed(() => form.value.kind === 'TRANSFER')
+
+/**
+ * Bills an expense can pay: those in the account's currency (the API rejects another one; all of them while no
+ * account is chosen), plus the one it already pays.
+ */
+const billChoices = computed(() =>
+  bills.value.filter(
+    (b) =>
+      b.id === form.value.billId ||
+      !formCurrency.value ||
+      b.currency.toUpperCase() === formCurrency.value.toUpperCase(),
+  ),
+)
+
+/**
+ * Picking a bill fills in what is still empty: the amount with its expected amount and the account with its paying
+ * account (when that one can take a transaction). Only reacts to the user changing the bill in the open form.
+ */
+watch(
+  () => [form.value, form.value.billId] as const,
+  ([f, billId], [oldF]) => {
+    if (f !== oldF || !billId) return
+    const bill = billById.value.get(billId)
+    if (!bill) return
+    if (!f.amount) f.amount = bill.expectedAmount
+    if (!f.accountId && bill.accountId && formAccounts.value.some((a) => a.id === bill.accountId && !a.archived)) {
+      f.accountId = bill.accountId
+    }
+  },
+)
+
+/** Unchecking "Bill" unlinks the bill. */
+watch(
+  () => [form.value, form.value.paysBill] as const,
+  ([f, paysBill], [oldF]) => {
+    if (f === oldF && !paysBill) f.billId = ''
+  },
+)
+
+/**
+ * Only an expense in the bill's currency pays a bill (400 otherwise): another type unlinks it and unchecks "Bill",
+ * another currency unlinks it (the user may pick a bill in the new currency).
+ */
+watch(
+  () => [form.value, form.value.kind, formCurrency.value] as const,
+  ([f, kind, currency], [oldF]) => {
+    if (f !== oldF) return
+    const billCurrency = billById.value.get(f.billId)?.currency ?? f.billCurrency
+    if (kind !== 'EXPENSE') {
+      f.paysBill = false
+      f.billId = ''
+    } else if (f.billId && billCurrency && currency && billCurrency.toUpperCase() !== currency.toUpperCase()) {
+      f.billId = ''
+    }
+  },
+)
 
 /** Transfer "From" choices: archived accounts are left out, unless the edited transfer already uses them. */
 const transferFromAccounts = computed(() =>
@@ -251,6 +321,15 @@ function transferLabel(t: TxnResponse): string {
   return t.amount < 0 ? `To ${other}` : `From ${other}`
 }
 
+/** Bills are optional on this page: without them there is no Bill select and no bill tag. */
+async function loadBills() {
+  try {
+    bills.value = await listBills()
+  } catch (e) {
+    console.error('Could not load bills', e)
+  }
+}
+
 async function loadAccountsAndCategories() {
   try {
     const [a, c] = await Promise.all([listAccounts(), listCategories()])
@@ -303,6 +382,7 @@ async function loadTxns() {
 
 onMounted(() => {
   loadAccountsAndCategories()
+  loadBills()
   loadTxns()
 })
 
@@ -457,6 +537,10 @@ async function submitTxn() {
     formError.value = 'Posted date is required for a posted transaction'
     return
   }
+  if (form.value.kind === 'EXPENSE' && form.value.paysBill && !form.value.billId) {
+    formError.value = 'Select the bill this expense pays, or uncheck Bill'
+    return
+  }
   submitting.value = true
   formError.value = ''
   if (isTransfer.value) {
@@ -473,6 +557,8 @@ async function submitTxn() {
     description: form.value.description.trim() || undefined,
     status: form.value.status,
     merchant: form.value.merchant || undefined,
+    // Full replace: null unlinks the bill.
+    billId: form.value.kind === 'EXPENSE' && form.value.paysBill && form.value.billId ? form.value.billId : null,
   }
   try {
     if (editingTxnId.value) {
@@ -658,7 +744,13 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                     <span aria-hidden="true">⇄ </span>{{ transferLabel(t) }}</span
                   ><template v-if="t.description"> · {{ t.description }}</template>
                 </td>
-                <td v-else>{{ t.description || '—' }}</td>
+                <td v-else>
+                  <span
+                    v-if="t.billId"
+                    class="badge text-bg-light border me-1 txn-bill-tag"
+                    :title="`Pays the bill ${billById.get(t.billId)?.name ?? ''}`.trim()"
+                    >{{ billById.get(t.billId)?.name ?? 'Bill' }}</span>{{ t.description || (t.billId ? '' : '—') }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -789,6 +881,25 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <BFormGroup label="Transaction date *" label-for="txn-date" class="mb-3">
               <input id="txn-date" v-model="form.transactionDate" type="date" required class="form-control" />
             </BFormGroup>
+            <div
+              v-if="form.kind === 'EXPENSE' && (bills.length || form.billId || form.paysBill)"
+              class="mb-3 txn-bill-group"
+            >
+              <div class="form-check">
+                <input id="txn-pays-bill" v-model="form.paysBill" type="checkbox" class="form-check-input" />
+                <label class="form-check-label" for="txn-pays-bill">Bill</label>
+              </div>
+              <template v-if="form.paysBill">
+                <select id="txn-bill" v-model="form.billId" class="form-select mt-2" aria-label="Bill">
+                  <option value="">Select</option>
+                  <option v-for="b in billChoices" :key="b.id" :value="b.id">
+                    {{ b.name }} · {{ formatMoney(b.expectedAmount, b.currency) }}
+                  </option>
+                  <option v-if="form.billId && !billById.has(form.billId)" :value="form.billId">Unknown bill</option>
+                </select>
+                <div class="form-text">Marks the bill paid for its current cycle.</div>
+              </template>
+            </div>
             <BFormGroup
               label="Amount *"
               label-for="txn-amount"

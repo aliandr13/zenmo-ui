@@ -40,16 +40,17 @@ function inWindow(next: UpcomingDate | null): next is UpcomingDate {
 }
 
 /**
- * Everything due from today through {@link UPCOMING_WINDOW_DAYS} days ahead, plus overdue card statements, soonest
- * first (overdue ones on top), then by name:
+ * Everything due from today through {@link UPCOMING_WINDOW_DAYS} days ahead, plus overdue card statements and bills,
+ * soonest first (overdue ones on top), then by name:
  * - credit cards with something left on the latest statement (the Payment colour's rule); amount = what's left,
  *   date = that statement's due date. An overdue statement stays listed (flagged) until it is paid: money still
  *   owed after the due date is what matters most, and the next due day may be weeks away;
- * - bills; amount = expected amount, date = the server's `nextDueDate` (due today still counts);
+ * - unpaid bills; amount = expected amount, date = the server's `nextDueDate` (due today still counts). An `OVERDUE`
+ *   bill stays listed (flagged) with its missed due date until it is settled (#38); a `PAID` one is left out
+ *   (its `nextDueDate` is next month's anyway);
  * - loans with a next payment; amount = monthly payment.
  *
- * Archived accounts are left out. There is no paid state for bills yet (#38): a bill stays until its due date
- * passes. Keep this the only place that decides what is upcoming, so #38 changes only this function.
+ * Archived accounts are left out. Keep this the only place that decides what is upcoming.
  *
  * @param loanLastPaymentDates newest payment date per loan (see `loadLoanLastPaymentDates`)
  */
@@ -91,15 +92,17 @@ export function upcomingPayments(
     }
   }
   for (const b of bills) {
+    if (b.status === 'PAID') continue
     const next = upcomingFromIso(b.nextDueDate)
-    if (!inWindow(next)) continue
+    const overdue = b.status === 'OVERDUE'
+    if (!next || (!overdue && !inWindow(next))) continue
     rows.push({
       key: `bill-${b.id}`,
       kind: 'bill',
       name: b.name,
       accountId: null,
       next,
-      overdue: false,
+      overdue,
       amount: b.expectedAmount,
       currency: b.currency,
     })

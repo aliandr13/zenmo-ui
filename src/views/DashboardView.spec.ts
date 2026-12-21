@@ -36,6 +36,9 @@ function bill(id: string, nextDueDate: string, overrides: Partial<BillResponse> 
     currency: 'USD',
     accountId: null,
     nextDueDate,
+    status: 'DUE',
+    paidThisCycle: 0,
+    lastPaidDate: null,
     createdAt: '2026-01-01T00:00:00Z',
     ...overrides,
   }

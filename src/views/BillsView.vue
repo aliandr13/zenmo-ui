@@ -3,7 +3,7 @@ import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { BButton, BForm, BFormGroup, BFormInput, BModal } from 'bootstrap-vue-next'
 import { listAccounts } from '@/api/accounts'
 import { listBills, createBill, updateBill, deleteBill } from '@/api/bills'
-import type { AccountResponse, BillRequest, BillResponse } from '@/types/api'
+import type { AccountResponse, BillRequest, BillResponse, BillStatus } from '@/types/api'
 import {
   accountOptionLabel,
   formatMoney,
@@ -51,13 +51,22 @@ const showDeleteModal = ref(false)
 
 const accountsById = computed(() => new Map(accounts.value.map((a) => [a.id, a])))
 
-/** Soonest first (the API returns name order), then by name. */
+/** Unpaid first (overdue ones are the soonest), then soonest (the API returns name order), then by name. */
 const sortedBills = computed(() =>
   [...bills.value].sort(
     (a, b) =>
-      a.nextDueDate.localeCompare(b.nextDueDate) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+      Number(a.status === 'PAID') - Number(b.status === 'PAID') ||
+      a.nextDueDate.localeCompare(b.nextDueDate) ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
   ),
 )
+
+/** Badge of each paid state (#38). */
+const STATUS_BADGES: Record<BillStatus, { label: string; variant: string }> = {
+  PAID: { label: 'Paid', variant: 'text-bg-success' },
+  DUE: { label: 'Due', variant: 'text-bg-secondary' },
+  OVERDUE: { label: 'Overdue', variant: 'text-bg-danger' },
+}
 
 /**
  * Accounts that can pay a bill: not a loan and not archived (the API rejects both with 400), plus the edited bill's
@@ -93,6 +102,16 @@ function dueOf(b: BillResponse) {
 /** Tooltip of the Due cell: days left and the monthly day ("In 3 days · day 31 of each month"). */
 function dueTitle(b: BillResponse): string {
   return `${upcomingDaysLeft(dueOf(b)) ?? ''} · day ${b.dueDay} of each month`
+}
+
+/** Urgency colours only while a payment is owed: a paid bill's date is next month's. */
+function dueClass(b: BillResponse): string {
+  return b.status === 'PAID' ? '' : upcomingUrgencyClass(dueOf(b))
+}
+
+/** Tooltip of the Status cell: when the newest linked expense was. */
+function statusTitle(b: BillResponse): string {
+  return b.lastPaidDate ? `Last paid ${upcomingDateCell(upcomingFromIso(b.lastPaidDate))}` : 'No payment linked yet'
 }
 
 function readLastCurrency(): string | null {
@@ -287,6 +306,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Due</th>
+                <th scope="col">Status</th>
                 <th scope="col" class="text-end">{{ isNarrowViewport ? 'Amount' : 'Expected amount' }}</th>
                 <th scope="col">{{ isNarrowViewport ? 'Account' : 'Paying account' }}</th>
               </tr>
@@ -304,8 +324,16 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 @keydown.space.prevent="openEditForm(b)"
               >
                 <td>{{ b.name }}</td>
-                <td :class="upcomingUrgencyClass(dueOf(b))" :title="dueTitle(b)">
+                <td :class="dueClass(b)" :title="dueTitle(b)">
                   {{ upcomingDateCell(dueOf(b), isNarrowViewport) }}
+                </td>
+                <td class="bill-status" :title="statusTitle(b)">
+                  <span class="badge" :class="STATUS_BADGES[b.status].variant">{{
+                    STATUS_BADGES[b.status].label
+                  }}</span>
+                  <span v-if="b.status === 'PAID'" class="small text-muted ms-1 bill-paid">{{
+                    formatMoney(b.paidThisCycle, b.currency)
+                  }}</span>
                 </td>
                 <td class="text-end">{{ formatMoney(b.expectedAmount, b.currency) }}</td>
                 <td :class="{ 'text-muted': !b.accountId }">{{ accountCell(b) }}</td>
@@ -428,7 +456,10 @@ async function confirmDelete(hide: (trigger?: string) => void) {
   max-width: 28rem;
 }
 .bill-table {
-  max-width: 48rem;
+  max-width: 56rem;
+}
+.bill-status {
+  white-space: nowrap;
 }
 .bill-table-row {
   cursor: pointer;
