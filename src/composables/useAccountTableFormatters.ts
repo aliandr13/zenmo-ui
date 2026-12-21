@@ -651,9 +651,12 @@ const PICKER_TYPE_ORDER: Record<AccountType, number> = {
   LOAN: 4,
 }
 
-/** Picker label that tells apart accounts with the same name, e.g. "AmEx - Credit". */
+/**
+ * Picker label that tells apart accounts with the same name, type first so the groups of the type-sorted pickers line
+ * up (#51), e.g. "Credit - AmEx".
+ */
 export function accountOptionLabel(a: Pick<AccountResponse, 'name' | 'type'>): string {
-  return `${a.name} - ${typeLabel(a.type)}`
+  return `${typeLabel(a.type)} - ${a.name}`
 }
 
 /** Accounts ordered for pickers: by type (Credit, Checking, Cash, Savings, Loan), then by name. Returns a new array. */

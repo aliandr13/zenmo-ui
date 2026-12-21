@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountResponse, StatementResponse } from '@/types/api'
 import {
+  accountOptionLabel,
   cardUrgency,
   closingUrgencyClass,
   creditUtilizationByCurrency,
@@ -60,6 +61,14 @@ function card(overrides: Partial<AccountResponse> = {}): AccountResponse {
     ...overrides,
   }
 }
+
+describe('accountOptionLabel (#51)', () => {
+  it('puts the type first, so the type-sorted pickers line up', () => {
+    expect(accountOptionLabel({ name: 'AmEx', type: 'CREDIT' })).toBe('Credit - AmEx')
+    expect(accountOptionLabel({ name: 'My Bank', type: 'CHECKING' })).toBe('Checking - My Bank')
+    expect(accountOptionLabel({ name: 'Car', type: 'LOAN' })).toBe('Loan - Car')
+  })
+})
 
 describe('utilizationLevel / utilizationClass (ZEN-079)', () => {
   it.each([

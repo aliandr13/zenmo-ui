@@ -176,7 +176,7 @@ describe('TransactionsView — list grouped by date (#19)', () => {
     const wrapper = await mountView()
 
     expect(days(wrapper)).toEqual([
-      [formatDayHeader('2026-12-14'), ['⇄ To Chase - Checking']],
+      [formatDayHeader('2026-12-14'), ['⇄ To Checking - Chase']],
       [formatDayHeader('2026-12-13'), ['Lunch']],
     ])
   })
@@ -358,11 +358,11 @@ describe('TransactionsView — loans (#22)', () => {
     await flushPromises()
 
     const options = (selector: string) => wrapper.findAll(`${selector} option`).map((o) => o.text())
-    expect(options('#txn-account')).not.toContain('Car loan - Loan')
+    expect(options('#txn-account')).not.toContain('Loan - Car loan')
     await wrapper.get('#txn-kind-transfer').setValue(true)
     await wrapper.get('#txn-from-account').setValue('chase')
-    expect(options('#txn-from-account')).not.toContain('Car loan - Loan')
-    expect(options('#txn-to-account')).not.toContain('Car loan - Loan')
+    expect(options('#txn-from-account')).not.toContain('Loan - Car loan')
+    expect(options('#txn-to-account')).not.toContain('Loan - Car loan')
   })
 })
 
