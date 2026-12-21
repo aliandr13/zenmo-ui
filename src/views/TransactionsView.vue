@@ -63,7 +63,9 @@ function newTxnForm() {
     description: '',
     status: 'POSTED' as TxnStatus,
     merchant: '',
-    /** Expense only: the bill it pays (#38); '' = none. */
+    /** Expense only: whether it pays a bill (#38); shows the Bill select. Unchecked = no bill. */
+    paysBill: false,
+    /** The bill it pays when `paysBill`; '' = none chosen yet. */
     billId: '',
     /** The linked bill's currency when the bill list doesn't have it (the edited row's, checked by the API). */
     billCurrency: '',
@@ -98,6 +100,7 @@ function txnToForm(t: TxnResponse): ReturnType<typeof newTxnForm> {
     description: t.description ?? '',
     status: t.status,
     merchant: t.merchant ?? '',
+    paysBill: !!t.billId,
     billId: t.billId ?? '',
     billCurrency: t.billId ? t.currency : '',
   }
@@ -212,13 +215,27 @@ watch(
   },
 )
 
-/** Only an expense in the bill's currency pays a bill (400 otherwise): another type or currency unlinks it. */
+/** Unchecking "Bill" unlinks the bill. */
+watch(
+  () => [form.value, form.value.paysBill] as const,
+  ([f, paysBill], [oldF]) => {
+    if (f === oldF && !paysBill) f.billId = ''
+  },
+)
+
+/**
+ * Only an expense in the bill's currency pays a bill (400 otherwise): another type unlinks it and unchecks "Bill",
+ * another currency unlinks it (the user may pick a bill in the new currency).
+ */
 watch(
   () => [form.value, form.value.kind, formCurrency.value] as const,
   ([f, kind, currency], [oldF]) => {
-    if (f !== oldF || !f.billId) return
+    if (f !== oldF) return
     const billCurrency = billById.value.get(f.billId)?.currency ?? f.billCurrency
-    if (kind !== 'EXPENSE' || (billCurrency && currency && billCurrency.toUpperCase() !== currency.toUpperCase())) {
+    if (kind !== 'EXPENSE') {
+      f.paysBill = false
+      f.billId = ''
+    } else if (f.billId && billCurrency && currency && billCurrency.toUpperCase() !== currency.toUpperCase()) {
       f.billId = ''
     }
   },
@@ -520,6 +537,10 @@ async function submitTxn() {
     formError.value = 'Posted date is required for a posted transaction'
     return
   }
+  if (form.value.kind === 'EXPENSE' && form.value.paysBill && !form.value.billId) {
+    formError.value = 'Select the bill this expense pays, or uncheck Bill'
+    return
+  }
   submitting.value = true
   formError.value = ''
   if (isTransfer.value) {
@@ -537,7 +558,7 @@ async function submitTxn() {
     status: form.value.status,
     merchant: form.value.merchant || undefined,
     // Full replace: null unlinks the bill.
-    billId: form.value.kind === 'EXPENSE' && form.value.billId ? form.value.billId : null,
+    billId: form.value.kind === 'EXPENSE' && form.value.paysBill && form.value.billId ? form.value.billId : null,
   }
   try {
     if (editingTxnId.value) {
@@ -851,21 +872,6 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 <option v-for="a in formAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
               </select>
             </BFormGroup>
-            <BFormGroup
-              v-if="form.kind === 'EXPENSE' && (bills.length || form.billId)"
-              label="Bill"
-              label-for="txn-bill"
-              class="mb-3"
-              description="Marks the bill paid for its current cycle."
-            >
-              <select id="txn-bill" v-model="form.billId" class="form-select">
-                <option value="">None</option>
-                <option v-for="b in billChoices" :key="b.id" :value="b.id">
-                  {{ b.name }} · {{ formatMoney(b.expectedAmount, b.currency) }}
-                </option>
-                <option v-if="form.billId && !billById.has(form.billId)" :value="form.billId">Unknown bill</option>
-              </select>
-            </BFormGroup>
             <BFormGroup v-if="!isTransfer" label="Category" label-for="txn-category" class="mb-3">
               <select id="txn-category" v-model="form.categoryId" class="form-select">
                 <option value="">None</option>
@@ -929,6 +935,25 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 class="form-control"
               />
             </BFormGroup>
+            <div
+              v-if="form.kind === 'EXPENSE' && (bills.length || form.billId || form.paysBill)"
+              class="mb-3 txn-bill-group"
+            >
+              <div class="form-check">
+                <input id="txn-pays-bill" v-model="form.paysBill" type="checkbox" class="form-check-input" />
+                <label class="form-check-label" for="txn-pays-bill">Bill</label>
+              </div>
+              <template v-if="form.paysBill">
+                <select id="txn-bill" v-model="form.billId" class="form-select mt-2" aria-label="Bill">
+                  <option value="">Select</option>
+                  <option v-for="b in billChoices" :key="b.id" :value="b.id">
+                    {{ b.name }} · {{ formatMoney(b.expectedAmount, b.currency) }}
+                  </option>
+                  <option v-if="form.billId && !billById.has(form.billId)" :value="form.billId">Unknown bill</option>
+                </select>
+                <div class="form-text">Marks the bill paid for its current cycle.</div>
+              </template>
+            </div>
             <BFormGroup v-if="!isTransfer" label="Merchant" label-for="txn-merchant" class="mb-3">
               <BFormInput id="txn-merchant" v-model="form.merchant" />
             </BFormGroup>

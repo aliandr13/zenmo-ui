@@ -417,17 +417,47 @@ describe('TransactionsView — bills (#38)', () => {
 
   const options = (wrapper: Awaited<ReturnType<typeof mountView>>) =>
     wrapper.findAll('#txn-bill option').map((o) => o.text())
+  const paysBill = (wrapper: Awaited<ReturnType<typeof mountView>>) =>
+    (wrapper.get('#txn-pays-bill').element as HTMLInputElement).checked
+
+  it('hides the bill select behind a Bill checkbox, between Posted date and Merchant', async () => {
+    const wrapper = await openAdd()
+
+    expect(paysBill(wrapper)).toBe(false)
+    expect(wrapper.find('#txn-bill').exists()).toBe(false)
+    const ids = wrapper.findAll('#transaction-form [id^="txn-"]').map((e) => e.attributes('id'))
+    expect(ids.indexOf('txn-post-date')).toBeLessThan(ids.indexOf('txn-pays-bill'))
+    expect(ids.indexOf('txn-pays-bill')).toBeLessThan(ids.indexOf('txn-merchant'))
+
+    await wrapper.get('#txn-pays-bill').setValue(true)
+    expect(options(wrapper)).toEqual(['Select', 'Phone · $45.50', 'Rent · €900.00'])
+  })
+
+  it('asks for a bill when Bill is checked without one', async () => {
+    const wrapper = await openAdd()
+    await wrapper.get('#txn-account').setValue('chase')
+    const amount = wrapper.get('#txn-amount')
+    await amount.setValue('10')
+    await amount.trigger('blur')
+    await wrapper.get('#txn-pays-bill').setValue(true)
+
+    await wrapper.get('form.transaction-form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Select the bill this expense pays, or uncheck Bill')
+    expect(vi.mocked(createTransaction)).not.toHaveBeenCalled()
+  })
 
   it('prefills the empty amount and account from the picked bill and sends its id', async () => {
     const wrapper = await openAdd()
-    expect(options(wrapper)).toEqual(['None', 'Phone · $45.50', 'Rent · €900.00'])
+    await wrapper.get('#txn-pays-bill').setValue(true)
 
     await wrapper.get('#txn-bill').setValue('phone')
 
     expect((wrapper.get('#txn-account').element as HTMLSelectElement).value).toBe('chase')
     expect((wrapper.get('#txn-amount').element as HTMLInputElement).value).toBe('45.5')
     // Only the bills in the account's currency are offered now.
-    expect(options(wrapper)).toEqual(['None', 'Phone · $45.50'])
+    expect(options(wrapper)).toEqual(['Select', 'Phone · $45.50'])
     await wrapper.get('form.transaction-form').trigger('submit')
     await flushPromises()
     expect(vi.mocked(createTransaction)).toHaveBeenCalledExactlyOnceWith(
@@ -442,6 +472,7 @@ describe('TransactionsView — bills (#38)', () => {
     await amount.setValue('40')
     await amount.trigger('blur')
 
+    await wrapper.get('#txn-pays-bill').setValue(true)
     await wrapper.get('#txn-bill').setValue('phone')
 
     expect((wrapper.get('#txn-account').element as HTMLSelectElement).value).toBe('amex')
@@ -450,19 +481,37 @@ describe('TransactionsView — bills (#38)', () => {
 
   it('offers a bill for an expense only, and unlinks it on another type or currency', async () => {
     const wrapper = await openAdd()
+    await wrapper.get('#txn-pays-bill').setValue(true)
     await wrapper.get('#txn-bill').setValue('phone')
 
     await wrapper.get('#txn-kind-income').setValue(true)
-    expect(wrapper.find('#txn-bill').exists()).toBe(false)
+    expect(wrapper.find('#txn-pays-bill').exists()).toBe(false)
     await wrapper.get('#txn-kind-expense').setValue(true)
-    expect((wrapper.get('#txn-bill').element as HTMLSelectElement).value).toBe('')
+    expect(paysBill(wrapper)).toBe(false) // unchecked and unlinked
+    expect(wrapper.find('#txn-bill').exists()).toBe(false)
 
+    await wrapper.get('#txn-pays-bill').setValue(true)
     await wrapper.get('#txn-bill').setValue('phone')
     await wrapper.get('#txn-account').setValue('euro')
+    // Still checked: a bill in the new currency can be picked.
+    expect(paysBill(wrapper)).toBe(true)
     expect((wrapper.get('#txn-bill').element as HTMLSelectElement).value).toBe('')
   })
 
-  it('prefills the linked bill on edit, unlinks it when cleared, and tags linked rows', async () => {
+  it('unlinks the bill when Bill is unchecked', async () => {
+    const wrapper = await openAdd()
+    await wrapper.get('#txn-pays-bill').setValue(true)
+    await wrapper.get('#txn-bill').setValue('phone')
+
+    await wrapper.get('#txn-pays-bill').setValue(false)
+    expect(wrapper.find('#txn-bill').exists()).toBe(false)
+    await wrapper.get('form.transaction-form').trigger('submit')
+    await flushPromises()
+
+    expect(vi.mocked(createTransaction)).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ billId: null }))
+  })
+
+  it('opens a linked expense with Bill checked, unlinks it when unchecked, and tags linked rows', async () => {
     txnsApi.mockResolvedValue(
       page([
         txn('Phone December', '2026-12-14', { accountId: 'chase', billId: 'phone' }),
@@ -475,8 +524,9 @@ describe('TransactionsView — bills (#38)', () => {
     expect(tags[0]!.attributes('title')).toBe('Pays the bill Phone')
 
     await wrapper.get('tr.txn-table-row').trigger('click')
+    expect(paysBill(wrapper)).toBe(true)
     expect((wrapper.get('#txn-bill').element as HTMLSelectElement).value).toBe('phone')
-    await wrapper.get('#txn-bill').setValue('')
+    await wrapper.get('#txn-pays-bill').setValue(false)
     await wrapper.get('form.transaction-form').trigger('submit')
     await flushPromises()
 
@@ -492,12 +542,14 @@ describe('TransactionsView — bills (#38)', () => {
     txnsApi.mockResolvedValue(page([txn('Phone December', '2026-12-14', { accountId: 'chase', billId: 'phone' })]))
     const wrapper = await mountView()
     await wrapper.get('tr.txn-table-row').trigger('click')
-    expect(options(wrapper)).toEqual(['None', 'Unknown bill'])
+    expect(options(wrapper)).toEqual(['Select', 'Unknown bill'])
 
     await wrapper.get('#txn-account').setValue('amex') // same currency: kept
     expect((wrapper.get('#txn-bill').element as HTMLSelectElement).value).toBe('phone')
     await wrapper.get('#txn-account').setValue('euro')
-    expect(wrapper.find('#txn-bill').exists()).toBe(false) // unlinked, and no bills to offer
+    // Unlinked; Bill stays checked and visible, so it can be unchecked (nothing to pick without the bill list).
+    expect(paysBill(wrapper)).toBe(true)
+    expect(options(wrapper)).toEqual(['Select'])
   })
 
   it('works without bills when they cannot be loaded', async () => {
@@ -505,7 +557,7 @@ describe('TransactionsView — bills (#38)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const wrapper = await openAdd()
 
-    expect(wrapper.find('#txn-bill').exists()).toBe(false)
+    expect(wrapper.find('#txn-pays-bill').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Please retry')
   })
 })
