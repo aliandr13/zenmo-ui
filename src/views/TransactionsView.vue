@@ -881,6 +881,25 @@ async function confirmDelete(hide: (trigger?: string) => void) {
             <BFormGroup label="Transaction date *" label-for="txn-date" class="mb-3">
               <input id="txn-date" v-model="form.transactionDate" type="date" required class="form-control" />
             </BFormGroup>
+            <div
+              v-if="form.kind === 'EXPENSE' && (bills.length || form.billId || form.paysBill)"
+              class="mb-3 txn-bill-group"
+            >
+              <div class="form-check">
+                <input id="txn-pays-bill" v-model="form.paysBill" type="checkbox" class="form-check-input" />
+                <label class="form-check-label" for="txn-pays-bill">Bill</label>
+              </div>
+              <template v-if="form.paysBill">
+                <select id="txn-bill" v-model="form.billId" class="form-select mt-2" aria-label="Bill">
+                  <option value="">Select</option>
+                  <option v-for="b in billChoices" :key="b.id" :value="b.id">
+                    {{ b.name }} · {{ formatMoney(b.expectedAmount, b.currency) }}
+                  </option>
+                  <option v-if="form.billId && !billById.has(form.billId)" :value="form.billId">Unknown bill</option>
+                </select>
+                <div class="form-text">Marks the bill paid for its current cycle.</div>
+              </template>
+            </div>
             <BFormGroup
               label="Amount *"
               label-for="txn-amount"
@@ -935,25 +954,6 @@ async function confirmDelete(hide: (trigger?: string) => void) {
                 class="form-control"
               />
             </BFormGroup>
-            <div
-              v-if="form.kind === 'EXPENSE' && (bills.length || form.billId || form.paysBill)"
-              class="mb-3 txn-bill-group"
-            >
-              <div class="form-check">
-                <input id="txn-pays-bill" v-model="form.paysBill" type="checkbox" class="form-check-input" />
-                <label class="form-check-label" for="txn-pays-bill">Bill</label>
-              </div>
-              <template v-if="form.paysBill">
-                <select id="txn-bill" v-model="form.billId" class="form-select mt-2" aria-label="Bill">
-                  <option value="">Select</option>
-                  <option v-for="b in billChoices" :key="b.id" :value="b.id">
-                    {{ b.name }} · {{ formatMoney(b.expectedAmount, b.currency) }}
-                  </option>
-                  <option v-if="form.billId && !billById.has(form.billId)" :value="form.billId">Unknown bill</option>
-                </select>
-                <div class="form-text">Marks the bill paid for its current cycle.</div>
-              </template>
-            </div>
             <BFormGroup v-if="!isTransfer" label="Merchant" label-for="txn-merchant" class="mb-3">
               <BFormInput id="txn-merchant" v-model="form.merchant" />
             </BFormGroup>

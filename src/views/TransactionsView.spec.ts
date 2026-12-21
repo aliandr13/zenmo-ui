@@ -420,14 +420,14 @@ describe('TransactionsView — bills (#38)', () => {
   const paysBill = (wrapper: Awaited<ReturnType<typeof mountView>>) =>
     (wrapper.get('#txn-pays-bill').element as HTMLInputElement).checked
 
-  it('hides the bill select behind a Bill checkbox, between Posted date and Merchant', async () => {
+  it('hides the bill select behind a Bill checkbox, between Transaction date and Amount', async () => {
     const wrapper = await openAdd()
 
     expect(paysBill(wrapper)).toBe(false)
     expect(wrapper.find('#txn-bill').exists()).toBe(false)
     const ids = wrapper.findAll('#transaction-form [id^="txn-"]').map((e) => e.attributes('id'))
-    expect(ids.indexOf('txn-post-date')).toBeLessThan(ids.indexOf('txn-pays-bill'))
-    expect(ids.indexOf('txn-pays-bill')).toBeLessThan(ids.indexOf('txn-merchant'))
+    expect(ids.indexOf('txn-date')).toBeLessThan(ids.indexOf('txn-pays-bill'))
+    expect(ids.indexOf('txn-pays-bill')).toBeLessThan(ids.indexOf('txn-amount'))
 
     await wrapper.get('#txn-pays-bill').setValue(true)
     expect(options(wrapper)).toEqual(['Select', 'Phone · $45.50', 'Rent · €900.00'])
