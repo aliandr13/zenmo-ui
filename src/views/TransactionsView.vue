@@ -115,7 +115,7 @@ const pickerAccounts = computed(() => sortAccountsForPicker(accounts.value))
  */
 const formAccounts = computed(() => pickerAccounts.value.filter((a) => a.type !== 'LOAN'))
 const accountById = computed(() => new Map(accounts.value.map((a) => [a.id, a])))
-/** Account label with its type, e.g. "AmEx - Credit"; "Unknown account" if it isn't in the loaded list. */
+/** Account label with its type, e.g. "Credit - AmEx"; "Unknown account" if it isn't in the loaded list. */
 function accountLabel(accountId: string): string {
   const a = accountById.value.get(accountId)
   return a ? accountOptionLabel(a) : 'Unknown account'
@@ -315,7 +315,7 @@ function postDateHint(t: TxnResponse): string | undefined {
   return t.status === 'PENDING' ? 'Not posted yet' : undefined
 }
 
-/** Description prefix of a transfer side, e.g. "To AmEx - Credit" / "From Checking - Checking". */
+/** Description prefix of a transfer side, e.g. "To Credit - AmEx" / "From Checking - Checking". */
 function transferLabel(t: TxnResponse): string {
   const other = t.counterpartAccountId ? accountLabel(t.counterpartAccountId) : 'deleted account'
   return t.amount < 0 ? `To ${other}` : `From ${other}`

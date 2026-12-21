@@ -260,7 +260,7 @@ describe('BillsView', () => {
       const wrapper = await mountView()
       await button(wrapper, 'Add bill').trigger('click')
 
-      expect(accountOptions(wrapper)).toEqual(['None', 'AmEx - Credit', 'Chase - Checking', 'Euro account - Checking'])
+      expect(accountOptions(wrapper)).toEqual(['None', 'Credit - AmEx', 'Checking - Chase', 'Checking - Euro account'])
     })
   })
 
@@ -332,7 +332,7 @@ describe('BillsView', () => {
       const wrapper = await mountView()
       await openRow(wrapper, 'Phone')
 
-      expect(accountOptions(wrapper)).toContain('Old checking - Checking (archived)')
+      expect(accountOptions(wrapper)).toContain('Checking - Old checking (archived)')
       expect(wrapper.get<HTMLSelectElement>('#bill-account').element.value).toBe('old')
       await save(wrapper)
       expect(updateApi).toHaveBeenCalledWith('phone', expect.objectContaining({ accountId: 'old' }))
@@ -342,7 +342,7 @@ describe('BillsView', () => {
       const wrapper = await mountView()
       await openRow(wrapper, 'Rent')
 
-      expect(accountOptions(wrapper)).not.toContain('Old checking - Checking (archived)')
+      expect(accountOptions(wrapper)).not.toContain('Checking - Old checking (archived)')
     })
 
     it('shows a 404 when the bill was deleted meanwhile', async () => {

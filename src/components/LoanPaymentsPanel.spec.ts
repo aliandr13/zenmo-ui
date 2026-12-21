@@ -207,7 +207,7 @@ describe('LoanPaymentsPanel', () => {
       await button(wrapper, 'Add payment').trigger('click')
 
       const options = wrapper.findAll('#loan-pay-from option').map((o) => o.text())
-      expect(options).toEqual(['None (already in the paying account)', 'BoA - Checking', 'Chase - Checking'])
+      expect(options).toEqual(['None (already in the paying account)', 'Checking - BoA', 'Checking - Chase'])
     })
 
     it('shows the principal live as total − interest', async () => {
