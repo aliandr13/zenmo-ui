@@ -148,6 +148,10 @@ describe('buildCalendarMonth — bill due days (#41)', () => {
     expect(events([bill({ nextDueDate: '2026-12-25' })], 2026, 11)).toEqual(['25: Rent — bill · $1,200.00 (null)'])
   })
 
+  it('keeps a due bill red once its date is past (page left open over midnight), like the Bills table', () => {
+    expect(events([bill({ nextDueDate: '2026-12-13' })], 2026, 11)).toEqual(['13: Rent — bill · $1,200.00 (danger)'])
+  })
+
   it('shows only the next due date, not the other months', () => {
     expect(events([bill()], 2027, 0)).toEqual([])
     expect(events([bill()], 2026, 10)).toEqual([])

@@ -163,7 +163,7 @@ function loanEvent(
 
 /**
  * A bill's dates in the given month; colours as in the Bills table, the label carries the expected amount:
- * - `DUE`: the server's `nextDueDate` (read as a local date), red/yellow as it nears;
+ * - `DUE`: the server's `nextDueDate` (read as a local date), red/yellow as it nears, red once past;
  * - `PAID`: `nextDueDate` (next month's), plain;
  * - `OVERDUE`: `nextDueDate` is the missed due date, before today and often in last month, so the current cycle's due
  *   date (`dueDay` in the month after it, clamped) is shown too: both red, the missed one "overdue", the coming one
@@ -181,7 +181,11 @@ function billEvents(b: BillResponse, year: number, month: number): { day: number
     const current = new Date(y, m, dayOfMonthIn(y, m, b.dueDay))
     dates.push({ date: current, urgency: 'danger', suffix: ` · overdue since ${upcomingDateCell(next)}` })
   } else {
-    dates.push({ date: next.date, urgency: b.status === 'DUE' ? dateUrgencyLevel(next.days) : null, suffix: '' })
+    // A DUE date only goes past while the page stays open over midnight (the bills aren't reloaded): red, like the
+    // Bills table, not plain.
+    let urgency: DateUrgency | null = null
+    if (b.status === 'DUE') urgency = next.days < 0 ? 'danger' : dateUrgencyLevel(next.days)
+    dates.push({ date: next.date, urgency, suffix: '' })
   }
   return dates
     .filter(({ date }) => date.getFullYear() === year && date.getMonth() === month)
