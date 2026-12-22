@@ -187,6 +187,14 @@ describe('buildCalendarMonth — bill due days (#41)', () => {
     expect(events([overdue], 2026, 11)).toEqual(['31: Rent — bill · $1,200.00 · overdue since November 30 (danger)'])
   })
 
+  it("rolls this cycle's due date over into January after a missed December", () => {
+    // Today is Jan 5, 2027 and the bill is due on the 31st: the server sends the missed Dec 31.
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    const overdue = bill({ status: 'OVERDUE', nextDueDate: '2026-12-31', dueDay: 31 })
+    expect(events([overdue], 2027, 0)).toEqual(['31: Rent — bill · $1,200.00 · overdue since December 31 (danger)'])
+    expect(events([overdue], 2026, 11)).toEqual(['31: Rent — bill · $1,200.00 · overdue (danger)'])
+  })
+
   it('ignores a malformed date', () => {
     expect(events([bill({ nextDueDate: 'soon' })], 2026, 11)).toEqual([])
   })
