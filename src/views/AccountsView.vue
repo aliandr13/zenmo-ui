@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { listAccounts, getAccount, createAccount, updateAccount, deleteAccount } from '@/api/accounts'
 import { loadLoanLastPaymentDates } from '@/composables/loanLastPaymentDates'
 import { listBills } from '@/api/bills'
-import type { AccountPatchRequest, AccountRequest, AccountResponse, AccountType } from '@/types/api'
+import type { AccountPatchRequest, AccountRequest, AccountResponse, AccountType, BillResponse } from '@/types/api'
 import {
   closingCell,
   closingDaysLeft,
@@ -240,6 +240,8 @@ const savingsCurrentBalanceTotal = computed(() =>
 const savingsPendingTotal = computed(() => savingsAccounts.value.reduce((sum, a) => sum + pendingAmount(a), 0))
 /** Date of each loan's newest payment (see `loadLoanLastPaymentDates`). */
 const loanLastPaymentDates = ref(new Map<string, string | null>())
+/** The user's bills, for the calendar (#41); empty when they could not be loaded. */
+const bills = ref<BillResponse[]>([])
 
 /** Next payment of a loan in the table, or null (no due day, paid off). */
 function nextLoanPayment(a: AccountResponse) {
@@ -359,11 +361,23 @@ async function load() {
   error.value = ''
   try {
     accounts.value = await listAccounts()
-    loanLastPaymentDates.value = await loadLoanLastPaymentDates(accounts.value)
+    const [dates, loadedBills] = await Promise.all([loadLoanLastPaymentDates(accounts.value), loadBills()])
+    loanLastPaymentDates.value = dates
+    bills.value = loadedBills
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Failed to load'
   } finally {
     loading.value = false
+  }
+}
+
+/** The bills for the calendar; a failure only leaves them out of it (logged), like the loan payment dates. */
+async function loadBills(): Promise<BillResponse[]> {
+  try {
+    return await listBills()
+  } catch (e) {
+    console.error('Could not load the bills for the calendar', e)
+    return []
   }
 }
 
@@ -942,7 +956,11 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
             <p v-else class="text-muted">No checking or cash accounts.</p>
           </section>
           <div class="cash-calendar">
-            <AccountCalendarCard :accounts="activeAccounts" :loan-last-payment-dates="loanLastPaymentDates" />
+            <AccountCalendarCard
+              :accounts="activeAccounts"
+              :loan-last-payment-dates="loanLastPaymentDates"
+              :bills="bills"
+            />
           </div>
           <section class="cash-savings">
             <h2 class="h4">Savings</h2>

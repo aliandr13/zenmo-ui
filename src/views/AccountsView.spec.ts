@@ -25,6 +25,8 @@ let lastPaymentDates: Record<string, string> = {}
 
 beforeEach(() => {
   lastPaymentDates = {}
+  vi.mocked(listBills).mockReset()
+  vi.mocked(listBills).mockResolvedValue([])
   loanPaymentsApi.mockReset()
   loanPaymentsApi.mockImplementation(async (id) =>
     lastPaymentDates[id]
@@ -317,6 +319,34 @@ describe('AccountsView — Loans table (#22)', () => {
       ['l1', null],
       ['l2', '2026-12-13'],
     ])
+  })
+
+  it('passes the bills to the calendar, or none when they cannot be loaded (#41)', async () => {
+    const rent: BillResponse = {
+      id: 'rent',
+      name: 'Rent',
+      dueDay: 20,
+      expectedAmount: 1200,
+      currency: 'USD',
+      accountId: null,
+      nextDueDate: '2026-12-20',
+      status: 'DUE',
+      paidThisCycle: 0,
+      lastPaidDate: null,
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    vi.mocked(listBills).mockResolvedValue([rent])
+    let calendar = (await mountLoans([loan('l1', 'Car loan')])).findComponent({ name: 'AccountCalendarCard' })
+    expect(calendar.props('bills')).toEqual([rent])
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(listBills).mockRejectedValue(new Error('down'))
+    const wrapper = await mountLoans([loan('l1', 'Car loan')])
+    calendar = wrapper.findComponent({ name: 'AccountCalendarCard' })
+    expect(calendar.props('bills')).toEqual([])
+    expect(loansTable(wrapper)).toBeDefined()
+    expect(consoleError).toHaveBeenCalled()
+    consoleError.mockRestore()
   })
 
   it('sorts by a column and adds a total for loans in one currency', async () => {

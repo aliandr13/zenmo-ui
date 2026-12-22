@@ -1,4 +1,4 @@
-import type { AccountResponse } from '@/types/api'
+import type { AccountResponse, BillResponse } from '@/types/api'
 import {
   dateUrgencyLevel,
   dayOfMonthIn,
@@ -10,17 +10,26 @@ import {
   loanNextPayment,
   moreUrgent,
   statementRemaining,
+  upcomingFromIso,
   type DateUrgency,
 } from '@/composables/useAccountTableFormatters'
 
-/** One date on the calendar: a card's payment due or statement closing day, or a loan's payment due day (#22). */
+/**
+ * One date on the calendar: a card's payment due or statement closing day, a loan's payment due day (#22) or a bill's
+ * next due date (#41).
+ */
 export interface CalendarEvent {
-  accountId: string
-  accountName: string
-  kind: 'due' | 'closing'
-  /** Red/yellow exactly as in the account tables; null for a plain (not urgent, or past) date. */
+  /** The account's id, or the bill's for `kind: 'bill'`. */
+  id: string
+  /** Account or bill name: the sort key of a day's events. */
+  name: string
+  kind: 'due' | 'closing' | 'bill'
+  /** Red/yellow exactly as in the account and bill tables; null for a plain (not urgent, or past) date. */
   urgency: DateUrgency | null
-  /** Tooltip / list text, e.g. "Chase — payment due · $1,234.56", "Amex — closing" or "Car loan — loan payment". */
+  /**
+   * Tooltip / list text, e.g. "Chase — payment due · $1,234.56", "Amex — closing", "Car loan — loan payment" or
+   * "Rent — bill · $1,200.00".
+   */
   label: string
 }
 
@@ -55,13 +64,15 @@ export function monthTitle(year: number, month: number): string {
  * Payment due and closing days of credit accounts that fall on each day of the given month. Monthly days are
  * clamped to short months (31 → Feb 28). Urgency follows the account tables: a due date counts only with a
  * statement balance left to pay, a closing date only when it is not quiet (`isClosingDateQuiet`); past dates are never
- * urgent. The remaining amount is shown on the next due date only.
+ * urgent (except an overdue bill's, see {@link billEvent}). The remaining amount is shown on the next due date only.
+ * Bills are added on their next due date when it falls in the month.
  */
 function eventsByDay(
   accounts: AccountResponse[],
   year: number,
   month: number,
   loanLastPaymentDates?: ReadonlyMap<string, string | null>,
+  bills?: readonly BillResponse[],
 ): Map<number, CalendarEvent[]> {
   const byDay = new Map<number, CalendarEvent[]>()
   const add = (day: number, event: CalendarEvent) => {
@@ -85,8 +96,8 @@ function eventsByDay(
       const nextDueOwed = days === daysUntilPaymentDue(a) && hasStatementBalanceOwed(a)
       const amount = nextDueOwed ? ` · ${formatMoney(statementRemaining(a), a.currency)}` : ''
       add(day, {
-        accountId: a.id,
-        accountName: a.name,
+        id: a.id,
+        name: a.name,
         kind: 'due',
         urgency: nextDueOwed ? dateUrgencyLevel(days) : null,
         label: `${a.name} — payment due${amount}`,
@@ -95,8 +106,8 @@ function eventsByDay(
     if (a.closingDay != null) {
       const day = dayOfMonthIn(year, month, a.closingDay)
       add(day, {
-        accountId: a.id,
-        accountName: a.name,
+        id: a.id,
+        name: a.name,
         kind: 'closing',
         urgency: isClosingDateQuiet(a) ? null : dateUrgencyLevel(daysFromToday(new Date(year, month, day))),
         label: `${a.name} — closing`,
@@ -104,8 +115,13 @@ function eventsByDay(
     }
   }
 
+  for (const b of bills ?? []) {
+    const event = billEvent(b, year, month)
+    if (event) add(event.day, event.event)
+  }
+
   for (const list of byDay.values()) {
-    list.sort((x, y) => x.accountName.localeCompare(y.accountName, undefined, { sensitivity: 'base' }))
+    list.sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }))
   }
   return byDay
 }
@@ -136,8 +152,8 @@ function loanEvent(
   return {
     day,
     event: {
-      accountId: a.id,
-      accountName: a.name,
+      id: a.id,
+      name: a.name,
       kind: 'due',
       urgency: isNext ? dateUrgencyLevel(days) : null,
       label: `${a.name} — loan payment${amount}${paid}`,
@@ -146,17 +162,42 @@ function loanEvent(
 }
 
 /**
+ * A bill on the server's `nextDueDate` (read as a local date), if it falls in the given month; colours as in the Bills
+ * table: `DUE` red/yellow as it nears, `PAID` plain (the date is next month's), `OVERDUE` red on the missed date
+ * although it is past, since the payment is still owed. The label carries the expected amount.
+ */
+function billEvent(b: BillResponse, year: number, month: number): { day: number; event: CalendarEvent } | null {
+  const next = upcomingFromIso(b.nextDueDate)
+  if (!next || next.date.getFullYear() !== year || next.date.getMonth() !== month) return null
+  const overdue = b.status === 'OVERDUE'
+  let urgency: DateUrgency | null = null
+  if (overdue) urgency = 'danger'
+  else if (b.status === 'DUE') urgency = dateUrgencyLevel(next.days)
+  return {
+    day: next.date.getDate(),
+    event: {
+      id: b.id,
+      name: b.name,
+      kind: 'bill',
+      urgency,
+      label: `${b.name} — bill · ${formatMoney(b.expectedAmount, b.currency)}${overdue ? ' · overdue' : ''}`,
+    },
+  }
+}
+
+/**
  * Weeks (Monday first) of the given month for the calendar card, each a row of 7 days, padded with the days of the
  * neighbouring months. `month` is 0-based. `loanLastPaymentDates`: each loan's newest payment date (see
- * `loanNextPayment`).
+ * `loanNextPayment`). `bills`: the user's bills (#41), each shown on its `nextDueDate`.
  */
 export function buildCalendarMonth(
   accounts: AccountResponse[],
   year: number,
   month: number,
   loanLastPaymentDates?: ReadonlyMap<string, string | null>,
+  bills?: readonly BillResponse[],
 ): CalendarDay[][] {
-  const events = eventsByDay(accounts, year, month, loanLastPaymentDates)
+  const events = eventsByDay(accounts, year, month, loanLastPaymentDates, bills)
   // getDay(): 0 = Sunday … 6 = Saturday → offset from Monday 0 … 6.
   const leading = (new Date(year, month, 1).getDay() + 6) % 7
   const lastDay = new Date(year, month + 1, 0).getDate()
