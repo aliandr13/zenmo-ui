@@ -1,4 +1,4 @@
-import type { AccountResponse } from '@/types/api'
+import type { AccountResponse, BillResponse } from '@/types/api'
 import {
   dateUrgencyLevel,
   dayOfMonthIn,
@@ -10,17 +10,27 @@ import {
   loanNextPayment,
   moreUrgent,
   statementRemaining,
+  upcomingDateCell,
+  upcomingFromIso,
   type DateUrgency,
 } from '@/composables/useAccountTableFormatters'
 
-/** One date on the calendar: a card's payment due or statement closing day, or a loan's payment due day (#22). */
+/**
+ * One date on the calendar: a card's payment due or statement closing day, a loan's payment due day (#22) or a bill's
+ * next due date (#41).
+ */
 export interface CalendarEvent {
-  accountId: string
-  accountName: string
-  kind: 'due' | 'closing'
-  /** Red/yellow exactly as in the account tables; null for a plain (not urgent, or past) date. */
+  /** The account's id, or the bill's for `kind: 'bill'`. */
+  id: string
+  /** Account or bill name: the sort key of a day's events. */
+  name: string
+  kind: 'due' | 'closing' | 'bill'
+  /** Red/yellow exactly as in the account and bill tables; null for a plain (not urgent, or past) date. */
   urgency: DateUrgency | null
-  /** Tooltip / list text, e.g. "Chase — payment due · $1,234.56", "Amex — closing" or "Car loan — loan payment". */
+  /**
+   * Tooltip / list text, e.g. "Chase — payment due · $1,234.56", "Amex — closing", "Car loan — loan payment" or
+   * "Rent — bill · $1,200.00".
+   */
   label: string
 }
 
@@ -55,13 +65,15 @@ export function monthTitle(year: number, month: number): string {
  * Payment due and closing days of credit accounts that fall on each day of the given month. Monthly days are
  * clamped to short months (31 → Feb 28). Urgency follows the account tables: a due date counts only with a
  * statement balance left to pay, a closing date only when it is not quiet (`isClosingDateQuiet`); past dates are never
- * urgent. The remaining amount is shown on the next due date only.
+ * urgent (except an overdue bill's, see {@link billEvents}). The remaining amount is shown on the next due date only.
+ * Bills are added on their next due date (an overdue one also on the coming one) when it falls in the month.
  */
 function eventsByDay(
   accounts: AccountResponse[],
   year: number,
   month: number,
   loanLastPaymentDates?: ReadonlyMap<string, string | null>,
+  bills?: readonly BillResponse[],
 ): Map<number, CalendarEvent[]> {
   const byDay = new Map<number, CalendarEvent[]>()
   const add = (day: number, event: CalendarEvent) => {
@@ -85,8 +97,8 @@ function eventsByDay(
       const nextDueOwed = days === daysUntilPaymentDue(a) && hasStatementBalanceOwed(a)
       const amount = nextDueOwed ? ` · ${formatMoney(statementRemaining(a), a.currency)}` : ''
       add(day, {
-        accountId: a.id,
-        accountName: a.name,
+        id: a.id,
+        name: a.name,
         kind: 'due',
         urgency: nextDueOwed ? dateUrgencyLevel(days) : null,
         label: `${a.name} — payment due${amount}`,
@@ -95,8 +107,8 @@ function eventsByDay(
     if (a.closingDay != null) {
       const day = dayOfMonthIn(year, month, a.closingDay)
       add(day, {
-        accountId: a.id,
-        accountName: a.name,
+        id: a.id,
+        name: a.name,
         kind: 'closing',
         urgency: isClosingDateQuiet(a) ? null : dateUrgencyLevel(daysFromToday(new Date(year, month, day))),
         label: `${a.name} — closing`,
@@ -104,8 +116,12 @@ function eventsByDay(
     }
   }
 
+  for (const b of bills ?? []) {
+    for (const { day, event } of billEvents(b, year, month)) add(day, event)
+  }
+
   for (const list of byDay.values()) {
-    list.sort((x, y) => x.accountName.localeCompare(y.accountName, undefined, { sensitivity: 'base' }))
+    list.sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }))
   }
   return byDay
 }
@@ -136,8 +152,8 @@ function loanEvent(
   return {
     day,
     event: {
-      accountId: a.id,
-      accountName: a.name,
+      id: a.id,
+      name: a.name,
       kind: 'due',
       urgency: isNext ? dateUrgencyLevel(days) : null,
       label: `${a.name} — loan payment${amount}${paid}`,
@@ -146,17 +162,52 @@ function loanEvent(
 }
 
 /**
+ * A bill's dates in the given month; colours as in the Bills table, the label carries the expected amount:
+ * - `DUE`: the server's `nextDueDate` (read as a local date), red/yellow as it nears, red once past;
+ * - `PAID`: `nextDueDate` (next month's), plain;
+ * - `OVERDUE`: `nextDueDate` is the missed due date, before today and often in last month, so the current cycle's due
+ *   date (`dueDay` in the month after it, clamped) is shown too: both red, the missed one "overdue", the coming one
+ *   "overdue since <missed date>". One of the two always falls in the current month.
+ */
+function billEvents(b: BillResponse, year: number, month: number): { day: number; event: CalendarEvent }[] {
+  const next = upcomingFromIso(b.nextDueDate)
+  if (!next) return []
+  const amount = formatMoney(b.expectedAmount, b.currency)
+  const dates: { date: Date; urgency: DateUrgency | null; suffix: string }[] = []
+  if (b.status === 'OVERDUE') {
+    dates.push({ date: next.date, urgency: 'danger', suffix: ' · overdue' })
+    const y = next.date.getFullYear()
+    const m = next.date.getMonth() + 1
+    const current = new Date(y, m, dayOfMonthIn(y, m, b.dueDay))
+    dates.push({ date: current, urgency: 'danger', suffix: ` · overdue since ${upcomingDateCell(next)}` })
+  } else {
+    // A DUE date only goes past while the page stays open over midnight (the bills aren't reloaded): red, like the
+    // Bills table, not plain.
+    let urgency: DateUrgency | null = null
+    if (b.status === 'DUE') urgency = next.days < 0 ? 'danger' : dateUrgencyLevel(next.days)
+    dates.push({ date: next.date, urgency, suffix: '' })
+  }
+  return dates
+    .filter(({ date }) => date.getFullYear() === year && date.getMonth() === month)
+    .map(({ date, urgency, suffix }) => ({
+      day: date.getDate(),
+      event: { id: b.id, name: b.name, kind: 'bill', urgency, label: `${b.name} — bill · ${amount}${suffix}` },
+    }))
+}
+
+/**
  * Weeks (Monday first) of the given month for the calendar card, each a row of 7 days, padded with the days of the
  * neighbouring months. `month` is 0-based. `loanLastPaymentDates`: each loan's newest payment date (see
- * `loanNextPayment`).
+ * `loanNextPayment`). `bills`: the user's bills (#41), see {@link billEvents}.
  */
 export function buildCalendarMonth(
   accounts: AccountResponse[],
   year: number,
   month: number,
   loanLastPaymentDates?: ReadonlyMap<string, string | null>,
+  bills?: readonly BillResponse[],
 ): CalendarDay[][] {
-  const events = eventsByDay(accounts, year, month, loanLastPaymentDates)
+  const events = eventsByDay(accounts, year, month, loanLastPaymentDates, bills)
   // getDay(): 0 = Sunday … 6 = Saturday → offset from Monday 0 … 6.
   const leading = (new Date(year, month, 1).getDay() + 6) % 7
   const lastDay = new Date(year, month + 1, 0).getDate()

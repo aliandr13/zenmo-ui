@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { AccountResponse } from '@/types/api'
+import type { AccountResponse, BillResponse } from '@/types/api'
 import { buildCalendarMonth, monthTitle, weekdayLabels, type CalendarDay } from '@/composables/useAccountCalendar'
 
 /**
- * Month calendar of credit-card payment due and closing days (ZEN-018) and loan payment days (#22, with
- * `loanLastPaymentDates`: each loan's newest payment date, so a paid month isn't flagged). Dates are red/yellow exactly as in the
- * account tables; other dates get a neutral dot, past ones are muted. Hover a day for its accounts; click or tap
- * it to list them under the grid (title tooltips don't show on touch screens). Styled after the Bootstrap 6 inline
- * datepicker; the project is on Bootstrap 5.3, so this is our own markup, not that component.
+ * Month calendar of credit-card payment due and closing days (ZEN-018), loan payment days (#22, with
+ * `loanLastPaymentDates`: each loan's newest payment date, so a paid month isn't flagged) and bills on their next due
+ * date (#41). Dates are red/yellow exactly as in the account and bill tables; other dates get a neutral dot, past ones
+ * are muted. Hover a day for its accounts and bills; click or tap it to list them under the grid (title tooltips don't
+ * show on touch screens). Styled after the Bootstrap 6 inline datepicker; the project is on Bootstrap 5.3, so this is
+ * our own markup, not that component.
  */
 const props = defineProps<{
   accounts: AccountResponse[]
   loanLastPaymentDates?: ReadonlyMap<string, string | null>
+  bills?: readonly BillResponse[]
 }>()
 
 function startOfToday(): Date {
@@ -60,7 +62,7 @@ const weeks = computed(() => {
   // buildCalendarMonth reads the clock itself (today highlight, past days, red/yellow); reading `today` here makes
   // the grid rebuild when the date changes, not only when the accounts or the shown month do.
   void today.value
-  return buildCalendarMonth(props.accounts, year.value, month.value, props.loanLastPaymentDates)
+  return buildCalendarMonth(props.accounts, year.value, month.value, props.loanLastPaymentDates, props.bills)
 })
 const isCurrentMonth = computed(
   () => year.value === today.value.getFullYear() && month.value === today.value.getMonth(),
@@ -186,7 +188,7 @@ function eventClass(urgency: string | null): string {
     <div v-if="selectedDay" class="cal-details">
       <div class="fw-semibold mb-1">{{ selectedDayTitle }}</div>
       <ul class="list-unstyled mb-0">
-        <li v-for="e in selectedDay.events" :key="`${e.accountId}-${e.kind}`" :class="eventClass(e.urgency)">
+        <li v-for="e in selectedDay.events" :key="`${e.id}-${e.kind}`" :class="eventClass(e.urgency)">
           {{ e.label }}
         </li>
       </ul>
