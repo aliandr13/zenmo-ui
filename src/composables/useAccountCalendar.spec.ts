@@ -159,14 +159,28 @@ describe('buildCalendarMonth — bill due days (#41)', () => {
     expect(events([paid], 2027, 0)).toEqual(['16: Rent — bill · $1,200.00 (null)'])
   })
 
-  it('keeps an overdue bill red on its missed date', () => {
-    const overdue = bill({ status: 'OVERDUE', nextDueDate: '2026-11-16' })
-    expect(events([overdue], 2026, 10)).toEqual(['16: Rent — bill · $1,200.00 · overdue (danger)'])
-    const day = buildCalendarMonth([], 2026, 10, undefined, [overdue])
+  it('keeps an overdue bill red on its missed date, which is in the past', () => {
+    const overdue = bill({ status: 'OVERDUE', nextDueDate: '2026-12-01', dueDay: 1 })
+    const day = buildCalendarMonth([], 2026, 11, undefined, [overdue])
       .flat()
-      .find((d) => d.inMonth && d.day === 16)!
+      .find((d) => d.inMonth && d.day === 1)!
     expect(day.isPast).toBe(true)
     expect(day.urgency).toBe('danger')
+    expect(day.events.map((e) => e.label)).toEqual(['Rent — bill · $1,200.00 · overdue'])
+  })
+
+  it("also shows an overdue bill on this cycle's due date, so a miss last month shows this month", () => {
+    // Today is Dec 14 and Rent is due on the 25th, unpaid in November: the server sends the missed Nov 25.
+    const overdue = bill({ status: 'OVERDUE', nextDueDate: '2026-11-25', dueDay: 25 })
+    expect(events([overdue], 2026, 11)).toEqual(['25: Rent — bill · $1,200.00 · overdue since November 25 (danger)'])
+    expect(events([overdue], 2026, 10)).toEqual(['25: Rent — bill · $1,200.00 · overdue (danger)'])
+    expect(events([overdue], 2027, 0)).toEqual([])
+  })
+
+  it("clamps this cycle's due day to the month like the server", () => {
+    // Due on the 31st: November's falls on the 30th, December's on the 31st.
+    const overdue = bill({ status: 'OVERDUE', nextDueDate: '2026-11-30', dueDay: 31 })
+    expect(events([overdue], 2026, 11)).toEqual(['31: Rent — bill · $1,200.00 · overdue since November 30 (danger)'])
   })
 
   it('ignores a malformed date', () => {
