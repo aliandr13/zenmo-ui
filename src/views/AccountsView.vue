@@ -360,8 +360,11 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
+    // Started first: the bills don't depend on the accounts, and loadBills never rejects (no unhandled rejection
+    // when listAccounts fails).
+    const billsLoad = loadBills()
     accounts.value = await listAccounts()
-    const [dates, loadedBills] = await Promise.all([loadLoanLastPaymentDates(accounts.value), loadBills()])
+    const [dates, loadedBills] = await Promise.all([loadLoanLastPaymentDates(accounts.value), billsLoad])
     loanLastPaymentDates.value = dates
     bills.value = loadedBills
   } catch (e) {

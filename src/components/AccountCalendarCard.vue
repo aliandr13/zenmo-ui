@@ -4,11 +4,12 @@ import type { AccountResponse, BillResponse } from '@/types/api'
 import { buildCalendarMonth, monthTitle, weekdayLabels, type CalendarDay } from '@/composables/useAccountCalendar'
 
 /**
- * Month calendar of credit-card payment due and closing days (ZEN-018) and loan payment days (#22, with
+ * Month calendar of credit-card payment due and closing days (ZEN-018), loan payment days (#22, with
  * `loanLastPaymentDates`: each loan's newest payment date, so a paid month isn't flagged) and bills on their next due
- * date (#41). Dates are red/yellow exactly as in the account and bill tables; other dates get a neutral dot, past ones are muted. Hover a day for its accounts; click or tap
- * it to list them under the grid (title tooltips don't show on touch screens). Styled after the Bootstrap 6 inline
- * datepicker; the project is on Bootstrap 5.3, so this is our own markup, not that component.
+ * date (#41). Dates are red/yellow exactly as in the account and bill tables; other dates get a neutral dot, past ones
+ * are muted. Hover a day for its accounts and bills; click or tap it to list them under the grid (title tooltips don't
+ * show on touch screens). Styled after the Bootstrap 6 inline datepicker; the project is on Bootstrap 5.3, so this is
+ * our own markup, not that component.
  */
 const props = defineProps<{
   accounts: AccountResponse[]
