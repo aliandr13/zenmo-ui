@@ -257,8 +257,8 @@ describe('AccountsView credit table — overdue statement (#43)', () => {
   })
 
   it('sorts an overdue card first by the Payment column', async () => {
-    const paidLater = { ...amex, closingDay: 2 } // closes sooner, so it would lead without the overdue date
-    expect((await paymentCells([paidLater, visa], true)).map((r) => r[0])).toEqual(['Visa', 'AmEx'])
+    // Without the statement's date, Visa would sort by its next due day (January 20) and come after AmEx (Dec 23).
+    expect((await paymentCells([amex, visa], true)).map((r) => r[0])).toEqual(['Visa', 'AmEx'])
   })
 })
 
