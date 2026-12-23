@@ -23,10 +23,10 @@ function pickNearestByDays(
   return best
 }
 
-/** CREDIT account with the soonest next statement closing day. */
+/** Active CREDIT account with the soonest next statement closing day (archived cards are skipped). */
 export function nearestClosingAccount(accounts: AccountResponse[]): AccountResponse | null {
   return pickNearestByDays(
-    accounts.filter((a) => a.type === 'CREDIT'),
+    accounts.filter((a) => a.type === 'CREDIT' && !a.archived),
     daysUntilClosingDay,
   )
 }

@@ -85,6 +85,20 @@ describe('DashboardView — Accounts tile', () => {
   })
 })
 
+describe('DashboardView — Nearest closing tile', () => {
+  it('leaves out an archived card, even one closing sooner', async () => {
+    accountsApi.mockResolvedValue([
+      account('Old card', 'CREDIT', { archived: true, closingDay: 17 }),
+      account('Visa', 'CREDIT', { closingDay: 25 }),
+    ])
+    const wrapper = await mountDashboard()
+
+    const tile = wrapper.findAll('.card').find((c) => c.find('.card-header').text() === 'Nearest closing')!
+    expect(tile.get('.card-title').text()).toBe('Visa')
+    expect(tile.findAll('p')[0]!.text()).toBe('December 25')
+  })
+})
+
 describe('DashboardView — Payment due tile (#43)', () => {
   function paymentTile(wrapper: VueWrapper) {
     return wrapper.findAll('.card').find((c) => c.find('.card-header').text() === 'Payment due')!
