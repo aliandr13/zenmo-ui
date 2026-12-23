@@ -23,18 +23,22 @@ function pickNearestByDays(
   return best
 }
 
-/** CREDIT account with the soonest next statement closing day. */
+/** Active CREDIT account with the soonest next statement closing day (archived cards are skipped). */
 export function nearestClosingAccount(accounts: AccountResponse[]): AccountResponse | null {
   return pickNearestByDays(
-    accounts.filter((a) => a.type === 'CREDIT'),
+    accounts.filter((a) => a.type === 'CREDIT' && !a.archived),
     daysUntilClosingDay,
   )
 }
 
-/** CREDIT account with payment due day set and the soonest next due date. */
+/**
+ * Active CREDIT account with the soonest payment due date (`cardNextPayment`, #43): an overdue statement comes first,
+ * its date being past; cards without a date are left out. Archived cards are skipped, like in Upcoming payments: an
+ * unpaid statement on a closed card would otherwise stay "nearest" (overdue) for good.
+ */
 export function nearestPaymentDueAccount(accounts: AccountResponse[]): AccountResponse | null {
   return pickNearestByDays(
-    accounts.filter((a) => a.type === 'CREDIT' && a.paymentDueDay != null),
+    accounts.filter((a) => !a.archived),
     daysUntilPaymentDue,
   )
 }

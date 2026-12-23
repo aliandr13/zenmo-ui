@@ -202,6 +202,66 @@ describe('AccountsView credit table — default order (#20)', () => {
   })
 })
 
+describe('AccountsView credit table — overdue statement (#43)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 21, 12)) // Dec 21
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** Payment cell of each card row, by its column header: `[name, text, title, red]`. */
+  async function paymentCells(accounts: AccountResponse[], sortByPayment = false) {
+    listApi.mockResolvedValue(accounts)
+    const wrapper = mount(AccountsView, { global: { stubs: { AccountCalendarCard: true } } })
+    await flushPromises()
+    const table = wrapper.find('table')
+    if (sortByPayment) {
+      const button = table.findAll('thead th button').find((b) => b.text().startsWith('Payment'))!
+      await button.trigger('click')
+    }
+    const column = table.findAll('thead th').findIndex((th) => th.text().startsWith('Payment'))
+    // The Remaining header spans two cells, so a card's Payment cell is one further to the right.
+    return table
+      .findAll('tbody tr')
+      .filter((tr) => tr.find('td').exists() && tr.find('td').text() !== '')
+      .slice(0, accounts.length)
+      .map((tr) => {
+        const cell = tr.findAll('td')[column + 1]!
+        return [tr.find('td').text(), cell.text(), cell.attributes('title'), cell.classes().includes('text-danger')]
+      })
+  }
+
+  // Visa: due on the 20th, $250 of the statement due Dec 20 still owed. AmEx: due on the 23rd, statement paid.
+  const visa = {
+    ...credit('a1', 'Visa', statement({ dueDate: '2026-12-20', paid: 200, remaining: 250, status: 'OVERDUE' })),
+    paymentDueDay: 20,
+    closingDay: 26,
+  }
+  const amex = {
+    ...credit(
+      'a2',
+      'AmEx',
+      statement({ id: 'stmt-2', accountId: 'a2', dueDate: '2026-12-10', paid: 450, remaining: 0, status: 'PAID' }),
+    ),
+    paymentDueDay: 23,
+    closingDay: 28,
+  }
+
+  it("shows the overdue statement's date in red, first, and a paid card's next due day", async () => {
+    expect(await paymentCells([amex, visa])).toEqual([
+      ['Visa', 'December 20', 'Overdue by 1 day', true],
+      ['AmEx', 'December 23', 'In 2 days', false],
+    ])
+  })
+
+  it('sorts an overdue card first by the Payment column', async () => {
+    // Without the statement's date, Visa would sort by its next due day (January 20) and come after AmEx (Dec 23).
+    expect((await paymentCells([amex, visa], true)).map((r) => r[0])).toEqual(['Visa', 'AmEx'])
+  })
+})
+
 describe('AccountsView credit table — total utilization like the Dashboard (#7)', () => {
   async function totalCell(cards: AccountResponse[]) {
     listApi.mockResolvedValue(cards)

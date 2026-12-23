@@ -50,6 +50,55 @@ describe('buildCalendarMonth — closing days (ZEN-079)', () => {
   })
 })
 
+describe('buildCalendarMonth — overdue card statement (#43)', () => {
+  // Today is Dec 21; the card is due on the 20th and $250 of the statement due Dec 20 is still owed.
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 21, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const owed = (dueDate: string) =>
+    card({
+      paymentDueDay: 20,
+      closingDay: 25,
+      lastStatement: {
+        id: 'stmt-1',
+        accountId: 'acc-1',
+        closingDate: '2026-11-25',
+        dueDate,
+        balance: 300,
+        paid: 50,
+        remaining: 250,
+        status: 'OVERDUE',
+      },
+    })
+  const dueEvents = (a: AccountResponse, year: number, month: number) =>
+    buildCalendarMonth([a], year, month)
+      .flat()
+      .filter((d) => d.inMonth)
+      .flatMap((d) => d.events.filter((e) => e.kind === 'due').map((e) => `${d.day}: ${e.label} (${e.urgency})`))
+
+  it("keeps the overdue statement's due date red with the amount, and the next due day plain", () => {
+    expect(dueEvents(owed('2026-12-20'), 2026, 11)).toEqual(['20: AmEx — payment due · $250.00 (danger)'])
+    expect(dueEvents(owed('2026-12-20'), 2027, 0)).toEqual(['20: AmEx — payment due (null)'])
+  })
+
+  it("doesn't flag this month's due day again for a statement overdue since last month", () => {
+    expect(dueEvents(owed('2026-11-20'), 2026, 10)).toEqual(['20: AmEx — payment due · $250.00 (danger)'])
+    expect(dueEvents(owed('2026-11-20'), 2026, 11)).toEqual(['20: AmEx — payment due (null)'])
+  })
+
+  it("shows a statement due on another day than the card's on its own date, next to the plain due day", () => {
+    expect(dueEvents(owed('2026-12-23'), 2026, 11)).toEqual([
+      '20: AmEx — payment due (null)',
+      '23: AmEx — payment due · $250.00 (danger)',
+    ])
+  })
+})
+
 describe('buildCalendarMonth — loan payment days (#22)', () => {
   beforeEach(() => {
     vi.useFakeTimers()

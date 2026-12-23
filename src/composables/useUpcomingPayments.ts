@@ -1,5 +1,6 @@
 import type { AccountResponse, BillResponse } from '@/types/api'
 import {
+  cardNextPayment,
   hasStatementBalanceOwed,
   loanNextPayment,
   statementRemaining,
@@ -63,8 +64,8 @@ export function upcomingPayments(
   for (const a of accounts) {
     if (a.archived) continue
     if (a.type === 'CREDIT') {
-      if (!hasStatementBalanceOwed(a) || !a.lastStatement) continue
-      const next = upcomingFromIso(a.lastStatement.dueDate)
+      if (!hasStatementBalanceOwed(a)) continue
+      const next = cardNextPayment(a)
       if (!next || next.days > UPCOMING_WINDOW_DAYS) continue
       rows.push({
         key: `card-${a.id}`,

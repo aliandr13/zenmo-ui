@@ -360,26 +360,39 @@ function daysLeftText(dayOfMonth: number): string {
   return `In ${days} day${days === 1 ? '' : 's'}`
 }
 
-/** Credit card with a payment due day. Loans have their own `loanNextPayment` (it depends on their payments). */
-function hasDueDay(a: AccountResponse): a is AccountResponse & { paymentDueDay: number } {
-  return a.type === 'CREDIT' && a.paymentDueDay != null
+/**
+ * When a credit card's payment is due (#43): while something is left to pay on the latest statement, that statement's
+ * own `dueDate` (read as a local date, so it can be past: overdue); otherwise the next occurrence of `paymentDueDay`.
+ * Null for other types (loans have `loanNextPayment`) and for a card with neither. Single source of the Payment date,
+ * colour and sort order of the Accounts table, the summary card, the Dashboard and the calendar.
+ */
+export function cardNextPayment(a: AccountResponse): UpcomingDate | null {
+  if (a.type !== 'CREDIT') return null
+  if (a.lastStatement && hasStatementBalanceOwed(a)) {
+    const fromStatement = upcomingFromIso(a.lastStatement.dueDate)
+    if (fromStatement) return fromStatement
+  }
+  if (a.paymentDueDay == null) return null
+  const { date, days } = nextDayOfMonthInfo(a.paymentDueDay)
+  return { date, days }
 }
 
+/** Payment due date of a card ("December 5", or "12/5" when compact; see `cardNextPayment`); "—" when none. */
 export function dueCell(a: AccountResponse, compact = false): string {
-  if (!hasDueDay(a)) return '—'
-  return formatNextDayOfMonth(a.paymentDueDay, compact)
+  return upcomingDateCell(cardNextPayment(a), compact)
 }
 
-/** Days left until the payment due date ("In 3 days"), for a tooltip or a second line; undefined when there is no date, so no tooltip is shown. */
+/**
+ * Days left until the payment due date ("In 3 days"), or past it ("Overdue by 2 days"), for a tooltip or a second
+ * line; undefined when there is no date, so no tooltip is shown.
+ */
 export function dueDaysLeft(a: AccountResponse): string | undefined {
-  if (!hasDueDay(a)) return undefined
-  return daysLeftText(a.paymentDueDay)
+  return upcomingDaysLeft(cardNextPayment(a))
 }
 
-/** Days until next calendar occurrence of payment due day; null if N/A. Sort by this, not raw day-of-month. */
+/** Days until the payment due date (`cardNextPayment`), negative when overdue; null if N/A. Sort by this. */
 export function daysUntilPaymentDue(a: AccountResponse): number | null {
-  if (!hasDueDay(a)) return null
-  return nextDayOfMonthInfo(a.paymentDueDay).days
+  return cardNextPayment(a)?.days ?? null
 }
 
 /** Days until next calendar occurrence of statement closing day; null if not credit. */
@@ -429,10 +442,15 @@ export function upcomingDaysLeft(next: UpcomingDate | null): string | undefined 
   return next.days < 0 ? `Overdue by ${span}` : `In ${span}`
 }
 
+/** Urgency of a coming date: red within 3 days or past, yellow under 7; null otherwise or when there is none. */
+export function upcomingUrgencyLevel(next: UpcomingDate | null): DateUrgency | null {
+  if (!next) return null
+  return next.days < 0 ? 'danger' : dateUrgencyLevel(next.days)
+}
+
 /** Card urgency colours for a coming date (red within 3 days or past, yellow under 7); none when there is none. */
 export function upcomingUrgencyClass(next: UpcomingDate | null): string {
-  if (!next) return ''
-  return urgencyClass(next.days < 0 ? 'danger' : dateUrgencyLevel(next.days))
+  return urgencyClass(upcomingUrgencyLevel(next))
 }
 
 /** Local date as `YYYY-MM-DD`. */
@@ -513,11 +531,13 @@ function urgencyClass(level: DateUrgency | null): string {
   return level ? `text-${level} fw-semibold` : ''
 }
 
-/** Urgency of the payment due date; null when it isn't soon or nothing is left to pay on the latest statement. */
+/**
+ * Urgency of the payment due date (`cardNextPayment`): red within 3 days or overdue, yellow under 7; null when it
+ * isn't soon or nothing is left to pay on the latest statement.
+ */
 export function paymentDueUrgencyLevel(a: AccountResponse): DateUrgency | null {
-  if (!hasDueDay(a)) return null
   if (!hasStatementBalanceOwed(a)) return null
-  return dateUrgencyLevel(nextDayOfMonthInfo(a.paymentDueDay).days)
+  return upcomingUrgencyLevel(cardNextPayment(a))
 }
 
 /** Bootstrap text classes when payment is soon and something is left to pay on the latest statement. */
