@@ -85,6 +85,50 @@ describe('DashboardView — Accounts tile', () => {
   })
 })
 
+describe('DashboardView — Payment due tile (#43)', () => {
+  function paymentTile(wrapper: VueWrapper) {
+    return wrapper.findAll('.card').find((c) => c.find('.card-header').text() === 'Payment due')!
+  }
+
+  const statement = (dueDate: string, remaining: number) => ({
+    id: `s-${dueDate}`,
+    accountId: 'x',
+    closingDate: '2026-11-15',
+    dueDate,
+    balance: 300,
+    paid: 300 - remaining,
+    remaining,
+    status: remaining > 0 ? ('OVERDUE' as const) : ('PAID' as const),
+  })
+
+  it('shows an overdue card first, with its statement date in red', async () => {
+    accountsApi.mockResolvedValue([
+      account('AmEx', 'CREDIT', { paymentDueDay: 18, lastStatement: statement('2026-12-18', 0) }),
+      account('Visa', 'CREDIT', { paymentDueDay: 15, lastStatement: statement('2026-12-15', 250) }),
+    ])
+    const tile = paymentTile(await mountDashboard())
+
+    expect(tile.get('.card-title').text()).toBe('Visa')
+    const [date, daysLeft] = tile.findAll('p')
+    expect(date!.text()).toBe('December 15')
+    expect(date!.classes()).toContain('text-danger')
+    expect(daysLeft!.text()).toBe('Overdue by 1 day')
+    expect(daysLeft!.classes()).toContain('text-danger')
+  })
+
+  it('falls back to the next due day once the statement is paid', async () => {
+    accountsApi.mockResolvedValue([
+      account('Visa', 'CREDIT', { paymentDueDay: 15, lastStatement: statement('2026-12-15', 0) }),
+    ])
+    const tile = paymentTile(await mountDashboard())
+
+    const [date, daysLeft] = tile.findAll('p')
+    expect(date!.text()).toBe('January 15')
+    expect(date!.classes()).not.toContain('text-danger')
+    expect(daysLeft!.text()).toBe('In 30 days')
+  })
+})
+
 describe('DashboardView — Upcoming payments card (#25)', () => {
   it('lists cards, bills and loans due in the next 14 days, soonest first, with their kind', async () => {
     accountsApi.mockResolvedValue([

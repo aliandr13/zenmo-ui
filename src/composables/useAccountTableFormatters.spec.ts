@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountResponse, StatementResponse } from '@/types/api'
 import {
   accountOptionLabel,
+  cardNextPayment,
   cardUrgency,
   closingUrgencyClass,
   creditUtilizationByCurrency,
+  daysUntilPaymentDue,
   dueCell,
+  dueDaysLeft,
   formatDayHeader,
   formatPercent,
   formatUtilizationLines,
@@ -41,6 +44,11 @@ function paidStatement(overrides: Partial<StatementResponse> = {}): StatementRes
     status: 'PAID',
     ...overrides,
   }
+}
+
+/** A statement with everything still owed, due on the given day of December 2026 (the fixed today's month). */
+function owedDueOn(day: number): StatementResponse {
+  return paidStatement({ dueDate: `2026-12-${String(day).padStart(2, '0')}`, paid: 0, remaining: 300, status: 'DUE' })
 }
 
 /** Credit card closing on the 13th (2 days after the fixed today), 5% used and its latest statement paid. */
@@ -196,27 +204,30 @@ describe('remainingUrgencyClass (#17)', () => {
     vi.useRealTimers()
   })
 
-  const owed = paidStatement({ paid: 0, remaining: 300, status: 'DUE' })
   const red = 'text-danger fw-semibold'
   const yellow = 'text-warning fw-semibold'
 
   it('takes the red of a due date within 3 days', () => {
-    expect(remainingUrgencyClass(card({ lastStatement: owed, paymentDueDay: 13, closingDay: 25 }))).toBe(red)
+    expect(remainingUrgencyClass(card({ lastStatement: owedDueOn(13), paymentDueDay: 13, closingDay: 25 }))).toBe(red)
   })
 
   it('takes the yellow of a closing date under 7 days', () => {
-    expect(remainingUrgencyClass(card({ lastStatement: owed, paymentDueDay: 25, closingDay: 16 }))).toBe(yellow)
+    expect(remainingUrgencyClass(card({ lastStatement: owedDueOn(25), paymentDueDay: 25, closingDay: 16 }))).toBe(
+      yellow,
+    )
   })
 
   it.each([
     ['due red, closing yellow', 13, 16],
     ['due yellow, closing red', 16, 13],
   ])('uses the stronger colour when both are coloured (%s)', (_, paymentDueDay, closingDay) => {
-    expect(remainingUrgencyClass(card({ lastStatement: owed, paymentDueDay, closingDay }))).toBe(red)
+    expect(remainingUrgencyClass(card({ lastStatement: owedDueOn(paymentDueDay), paymentDueDay, closingDay }))).toBe(
+      red,
+    )
   })
 
   it('is uncoloured when neither date is', () => {
-    expect(remainingUrgencyClass(card({ lastStatement: owed, paymentDueDay: 25, closingDay: 26 }))).toBe('')
+    expect(remainingUrgencyClass(card({ lastStatement: owedDueOn(25), paymentDueDay: 25, closingDay: 26 }))).toBe('')
   })
 
   it('is uncoloured on a paid card even when its closing date is coloured', () => {
@@ -232,7 +243,7 @@ describe('remainingUrgencyClass (#17)', () => {
   })
 
   it('is uncoloured for a non-credit account', () => {
-    expect(remainingUrgencyClass(card({ type: 'CHECKING', lastStatement: owed, paymentDueDay: 13 }))).toBe('')
+    expect(remainingUrgencyClass(card({ type: 'CHECKING', lastStatement: owedDueOn(13), paymentDueDay: 13 }))).toBe('')
   })
 })
 
@@ -246,10 +257,9 @@ describe('cardUrgency / sortByNeedsAttention (#20)', () => {
     vi.useRealTimers()
   })
 
-  const owed = paidStatement({ paid: 0, remaining: 300, status: 'DUE' })
   /** A card owing on its statement, due and closing on the given days. */
   const owing = (name: string, paymentDueDay: number, closingDay: number) =>
-    card({ id: name, name, lastStatement: owed, paymentDueDay, closingDay })
+    card({ id: name, name, lastStatement: owedDueOn(paymentDueDay), paymentDueDay, closingDay })
   /** A quiet card (paid, 5% used): only its closing date could be near, and it is not coloured. */
   const quiet = (name: string, closingDay: number) => card({ id: name, name, paymentDueDay: 25, closingDay })
   const order = (...cards: AccountResponse[]) => sortByNeedsAttention(cards).map((a) => a.name)
@@ -278,7 +288,7 @@ describe('cardUrgency / sortByNeedsAttention (#20)', () => {
     })
 
     it('is null for a non-credit account', () => {
-      expect(cardUrgency(card({ type: 'CHECKING', lastStatement: owed, paymentDueDay: 13 }))).toBeNull()
+      expect(cardUrgency(card({ type: 'CHECKING', lastStatement: owedDueOn(13), paymentDueDay: 13 }))).toBeNull()
     })
   })
 
@@ -325,7 +335,7 @@ describe('cardUrgency / sortByNeedsAttention (#20)', () => {
     })
 
     it('keeps the nearest-date order for uncoloured cards, no date last, ties by name', () => {
-      const noDates = { ...owing('NoDates', 25, 26), paymentDueDay: undefined, closingDay: undefined }
+      const noDates = { ...quiet('NoDates', 26), paymentDueDay: undefined, closingDay: undefined }
       expect(order(noDates, owing('Late', 25, 28), quiet('b-quiet', 13), quiet('A-quiet', 13))).toEqual([
         'A-quiet',
         'b-quiet',
@@ -509,5 +519,74 @@ describe('upcoming date helpers', () => {
     expect(upcomingFromIso('soon')).toBeNull()
     expect(upcomingDaysLeft(null)).toBeUndefined()
     expect(upcomingUrgencyClass(null)).toBe('')
+  })
+})
+
+describe('card payment date from an overdue statement (#43)', () => {
+  // Today is Dec 21; the card is due on the 20th, so the next due day is January 20.
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 21, 12))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const visa = (lastStatement: StatementResponse | null, overrides: Partial<AccountResponse> = {}) =>
+    card({ id: 'visa', name: 'Visa', paymentDueDay: 20, closingDay: 25, lastStatement, ...overrides })
+  const owedDec20 = paidStatement({ dueDate: '2026-12-20', paid: 50, remaining: 250, status: 'OVERDUE' })
+
+  it("dates an unpaid statement by its own due date, in red, even once it's past", () => {
+    const a = visa(owedDec20)
+    expect(cardNextPayment(a)).toEqual({ date: new Date(2026, 11, 20), days: -1 })
+    expect(dueCell(a)).toBe('December 20')
+    expect(dueCell(a, true)).toBe('12/20')
+    expect(dueDaysLeft(a)).toBe('Overdue by 1 day')
+    expect(daysUntilPaymentDue(a)).toBe(-1)
+    expect(paymentDueUrgencyClass(a)).toBe('text-danger fw-semibold')
+    expect(remainingUrgencyClass(a)).toBe('text-danger fw-semibold')
+    expect(cardUrgency(a)).toEqual({ level: 'danger', days: -1 })
+  })
+
+  it('falls back to the next due day once the statement is paid', () => {
+    const a = visa(paidStatement({ dueDate: '2026-12-20' }))
+    expect(dueCell(a)).toBe('January 20')
+    expect(dueDaysLeft(a)).toBe('In 30 days')
+    expect(daysUntilPaymentDue(a)).toBe(30)
+    expect(paymentDueUrgencyClass(a)).toBe('')
+  })
+
+  it('falls back to the next due day without a statement', () => {
+    expect(dueCell(visa(null))).toBe('January 20')
+  })
+
+  it("uses an unpaid statement's due date even when it isn't the card's due day", () => {
+    const a = visa(paidStatement({ dueDate: '2026-12-23', paid: 0, remaining: 300, status: 'DUE' }))
+    expect(dueCell(a)).toBe('December 23')
+    expect(dueDaysLeft(a)).toBe('In 2 days')
+    expect(paymentDueUrgencyClass(a)).toBe('text-danger fw-semibold')
+  })
+
+  it('dates an unpaid statement by its due date when the card has no due day', () => {
+    expect(dueCell(visa(owedDec20, { paymentDueDay: undefined }))).toBe('December 20')
+  })
+
+  it('has no payment date for other types', () => {
+    const a = visa(owedDec20, { type: 'CHECKING' })
+    expect(cardNextPayment(a)).toBeNull()
+    expect(dueCell(a)).toBe('—')
+    expect(dueDaysLeft(a)).toBeUndefined()
+    expect(paymentDueUrgencyClass(a)).toBe('')
+  })
+
+  it('puts an overdue card first in the default order, before one due sooner', () => {
+    const dueTomorrow = card({
+      id: 'amex',
+      name: 'AmEx',
+      paymentDueDay: 22,
+      closingDay: 28,
+      lastStatement: paidStatement({ dueDate: '2026-12-22', paid: 0, remaining: 300, status: 'DUE' }),
+    })
+    expect(sortByNeedsAttention([dueTomorrow, visa(owedDec20)]).map((a) => a.name)).toEqual(['Visa', 'AmEx'])
   })
 })

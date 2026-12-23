@@ -31,12 +31,12 @@ export function nearestClosingAccount(accounts: AccountResponse[]): AccountRespo
   )
 }
 
-/** CREDIT account with payment due day set and the soonest next due date. */
+/**
+ * CREDIT account with the soonest payment due date (`cardNextPayment`, #43): an overdue statement comes first, its
+ * date being past; cards without a date are left out.
+ */
 export function nearestPaymentDueAccount(accounts: AccountResponse[]): AccountResponse | null {
-  return pickNearestByDays(
-    accounts.filter((a) => a.type === 'CREDIT' && a.paymentDueDay != null),
-    daysUntilPaymentDue,
-  )
+  return pickNearestByDays(accounts, daysUntilPaymentDue)
 }
 
 function addBalance(map: Map<string, number>, a: AccountResponse, amount: number | undefined) {

@@ -1,9 +1,9 @@
 import type { AccountResponse, BillResponse } from '@/types/api'
 import {
+  cardNextPayment,
   dateUrgencyLevel,
   dayOfMonthIn,
   daysFromToday,
-  daysUntilPaymentDue,
   formatMoney,
   hasStatementBalanceOwed,
   isClosingDateQuiet,
@@ -12,6 +12,7 @@ import {
   statementRemaining,
   upcomingDateCell,
   upcomingFromIso,
+  upcomingUrgencyLevel,
   type DateUrgency,
 } from '@/composables/useAccountTableFormatters'
 
@@ -65,7 +66,9 @@ export function monthTitle(year: number, month: number): string {
  * Payment due and closing days of credit accounts that fall on each day of the given month. Monthly days are
  * clamped to short months (31 → Feb 28). Urgency follows the account tables: a due date counts only with a
  * statement balance left to pay, a closing date only when it is not quiet (`isClosingDateQuiet`); past dates are never
- * urgent (except an overdue bill's, see {@link billEvents}). The remaining amount is shown on the next due date only.
+ * urgent, except an overdue bill's (see {@link billEvents}) and an overdue statement's. A card's remaining statement
+ * balance is shown on its payment date (`cardNextPayment`: the statement's own due date while something is owed, #43)
+ * only; the card's other due days are plain.
  * Bills are added on their next due date (an overdue one also on the coming one) when it falls in the month.
  */
 function eventsByDay(
@@ -89,19 +92,25 @@ function eventsByDay(
       continue
     }
     if (a.type !== 'CREDIT') continue
+    // The remaining statement balance is what is owed on the payment date the table shows (the statement's due date,
+    // even when past); on other months' due days it would read as that month's bill, so those show no amount and no
+    // urgency. An overdue statement from last month isn't flagged again on this month's due day: that one belongs to
+    // the next statement, not closed yet.
+    const next = cardNextPayment(a)
+    const owed = next && hasStatementBalanceOwed(a) ? next : null
     if (a.paymentDueDay != null) {
       const day = dayOfMonthIn(year, month, a.paymentDueDay)
-      const days = daysFromToday(new Date(year, month, day))
-      // The remaining statement balance is what is owed on the *next* due date only (the one the table shows); on
-      // past or later months' due dates it would read as that month's bill, so those show no amount and no urgency.
-      const nextDueOwed = days === daysUntilPaymentDue(a) && hasStatementBalanceOwed(a)
-      const amount = nextDueOwed ? ` · ${formatMoney(statementRemaining(a), a.currency)}` : ''
-      add(day, {
+      if (owed?.date.getTime() !== new Date(year, month, day).getTime()) {
+        add(day, { id: a.id, name: a.name, kind: 'due', urgency: null, label: `${a.name} — payment due` })
+      }
+    }
+    if (owed && owed.date.getFullYear() === year && owed.date.getMonth() === month) {
+      add(owed.date.getDate(), {
         id: a.id,
         name: a.name,
         kind: 'due',
-        urgency: nextDueOwed ? dateUrgencyLevel(days) : null,
-        label: `${a.name} — payment due${amount}`,
+        urgency: upcomingUrgencyLevel(owed),
+        label: `${a.name} — payment due · ${formatMoney(statementRemaining(a), a.currency)}`,
       })
     }
     if (a.closingDay != null) {
@@ -184,7 +193,7 @@ function billEvents(b: BillResponse, year: number, month: number): { day: number
     // A DUE date only goes past while the page stays open over midnight (the bills aren't reloaded): red, like the
     // Bills table, not plain.
     let urgency: DateUrgency | null = null
-    if (b.status === 'DUE') urgency = next.days < 0 ? 'danger' : dateUrgencyLevel(next.days)
+    if (b.status === 'DUE') urgency = upcomingUrgencyLevel(next)
     dates.push({ date: next.date, urgency, suffix: '' })
   }
   return dates
