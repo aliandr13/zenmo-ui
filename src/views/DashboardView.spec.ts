@@ -116,6 +116,17 @@ describe('DashboardView — Payment due tile (#43)', () => {
     expect(daysLeft!.classes()).toContain('text-danger')
   })
 
+  it('leaves out an archived card, even with an overdue statement', async () => {
+    accountsApi.mockResolvedValue([
+      account('Old card', 'CREDIT', { archived: true, paymentDueDay: 1, lastStatement: statement('2026-06-01', 20) }),
+      account('Visa', 'CREDIT', { paymentDueDay: 18, lastStatement: statement('2026-12-18', 0) }),
+    ])
+    const tile = paymentTile(await mountDashboard())
+
+    expect(tile.get('.card-title').text()).toBe('Visa')
+    expect(tile.findAll('p')[0]!.text()).toBe('December 18')
+  })
+
   it('falls back to the next due day once the statement is paid', async () => {
     accountsApi.mockResolvedValue([
       account('Visa', 'CREDIT', { paymentDueDay: 15, lastStatement: statement('2026-12-15', 0) }),
