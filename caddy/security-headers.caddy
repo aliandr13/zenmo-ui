@@ -1,0 +1,13 @@
+# Security headers on every response; zenmo-app.caddy also imports this for error responses.
+# `>` sets a header when the response is written, so it replaces the one the API (Spring Security) sends instead of
+# duplicating it. HSTS is in the production Caddyfile.
+# ZENMO_CSP_CONNECT_SRC: extra origins the app may call, only for a build with an absolute VITE_API_URL.
+header {
+	>X-Content-Type-Options "nosniff"
+	>Referrer-Policy "strict-origin-when-cross-origin"
+	>X-Frame-Options "DENY"
+	>Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	# img-src data: is for the SVGs in Bootstrap's CSS (select arrows, checkboxes)
+	>Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' {$ZENMO_CSP_CONNECT_SRC}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+	-Server
+}

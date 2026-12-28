@@ -1,6 +1,14 @@
 root * /srv
 encode gzip
 
+import security-headers.caddy
+
+# Errors Caddy raises itself (e.g. 502 when the API is down) don't get the deferred headers above
+handle_errors {
+	import security-headers.caddy
+	respond {err.status_code}
+}
+
 handle /api/* {
 	reverse_proxy api:8080 {
 		# Host is passed on unchanged by default. Don't set it to {host}: that drops the port, and on any port but
@@ -20,13 +28,25 @@ handle @health {
 	reverse_proxy api:8080
 }
 
-@cached path_regexp fileext \.(js|mjs|css|png|jpg|jpeg|gif|ico|svg|woff2?)$
-handle @cached {
-	header Cache-Control "public, max-age=604800, immutable"
+# Vite puts a content hash in these names, so a file never changes. A missing one (e.g. from an older release) must be
+# a 404 that isn't cached, not index.html.
+@assets {
+	path /assets/*
+	file
+}
+handle @assets {
+	header Cache-Control "public, max-age=31536000, immutable"
 	file_server
 }
+handle /assets/* {
+	header Cache-Control "no-store"
+	respond 404
+}
 
+# index.html, the SPA routes and unhashed files (favicon): the browser revalidates every time (304 when unchanged),
+# so a release shows up on the next load.
 handle {
+	header Cache-Control "no-cache"
 	try_files {path} /index.html
 	file_server
 }

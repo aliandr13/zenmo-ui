@@ -60,17 +60,21 @@ npm version patch --no-git-tag-version   # updates package.json and package-lock
 
 ## Docker
 
-The `Dockerfile` is a two-stage build: **Node 22.24** (`node:22.24-alpine`) runs `npm ci` and `npm run build`; **Caddy 2** serves the static `dist` output from `/srv` with SPA routing (`try_files` → `index.html`), `encode gzip`, cache headers for common static extensions, and **reverse-proxies `/api/*`** to the Compose service `api:8080` so the browser can use one origin.
+The `Dockerfile` is a two-stage build: **Node 22.24** (`node:22.24-alpine`) runs `npm ci` and `npm run build`; **Caddy 2** serves the static `dist` output from `/srv` with SPA routing (`try_files` → `index.html`), `encode gzip`, security and cache headers (below), and **reverse-proxies `/api/*`** to the Compose service `api:8080` so the browser can use one origin.
 
 - [`caddy/Caddyfile`](caddy/Caddyfile), the image's default: **HTTPS** for `zenmo.fyi` with **Let’s Encrypt** (automatic). Publish **443**, open firewall **80** and **443**, and set **`CADDY_ACME_EMAIL`** for ACME account contact (**required**: Caddy doesn’t start without it). Certificate and renewal state persist in Caddy’s **`/data`** volume (the full-stack `docker-compose.yml` in `zenmo-back` mounts **`caddy_data`** there).
 - [`caddy/Caddyfile.dev`](caddy/Caddyfile.dev): **HTTP on port 80** only, for local use. Mount it over `/etc/caddy/Caddyfile`.
 
 Both import [`caddy/zenmo-app.caddy`](caddy/zenmo-app.caddy), which also serves **`GET /health`** for uptime monitors: `200` `{"status":"UP"}`, `503` when the database is down, `502` when the API is down. Nothing else under the API's `/actuator` is reachable through Caddy.
 
+**Security headers** ([`caddy/security-headers.caddy`](caddy/security-headers.caddy)) go on every response, errors included: a Content Security Policy that allows only same-origin files and API calls, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy`. HSTS is only in the production `Caddyfile`. The CSP blocks inline scripts and inline `<style>` / `style="…"` in HTML (Vue's `:style` works), so a new CDN, external font or image host must be added to it. `npm run dev` doesn't send these headers: check such changes in the Docker image.
+
+**Caching:** the hashed files under `/assets/` are `immutable` for a year (a missing one is a 404 with `no-store`); `index.html`, the SPA routes and the files from `public/` (favicon) are `no-cache`, so the browser revalidates them and picks up a release on the next load.
+
 `VITE_API_URL` is a **build-time** argument (Vite embeds it in the bundle). Change it only by rebuilding the image.
 
 - **`relative`** — same-origin requests to `/api/...` (use with the Caddy proxy above).
-- **Absolute URL** — e.g. `https://api.example.com` when the API is on another host (no proxy).
+- **Absolute URL** — e.g. `https://api.example.com` when the API is on another host (no proxy). Also set **`ZENMO_CSP_CONNECT_SRC`** to that origin on the running container (e.g. `-e ZENMO_CSP_CONNECT_SRC=https://api.example.com`), or the Content Security Policy blocks the calls.
 
 ### Build and run locally
 
@@ -84,6 +88,7 @@ docker build -t zenmo-ui --build-arg VITE_API_URL=relative .
 # split host: point the SPA at another API
 docker build -t zenmo-ui --build-arg VITE_API_URL=https://api.example.com .
 
+# with an absolute VITE_API_URL (the default included), add: -e ZENMO_CSP_CONNECT_SRC=<API origin>
 docker run --rm -p 8080:80 -v "$PWD/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro" zenmo-ui
 ```
 
