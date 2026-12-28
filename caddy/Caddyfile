@@ -1,6 +1,6 @@
-# Production: mount over /etc/caddy/Caddyfile (e.g. docker compose volumes).
+# Production, and the image's default config. For local plain HTTP, mount Caddyfile.dev over /etc/caddy/Caddyfile.
 # Requires DNS for zenmo.fyi → this host and open ports 80 + 443.
-# Set CADDY_ACME_EMAIL in the container env for Let's Encrypt account contact (recommended).
+# CADDY_ACME_EMAIL (Let's Encrypt account contact) is required: Caddy doesn't start when it is unset or empty.
 {
 	email {$CADDY_ACME_EMAIL}
 }
