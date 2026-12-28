@@ -60,10 +60,12 @@ npm version patch --no-git-tag-version   # updates package.json and package-lock
 
 ## Docker
 
-The `Dockerfile` is a two-stage build: **Node 22.23** (`node:22.23-alpine`) runs `npm ci` and `npm run build`; **Caddy 2** serves the static `dist` output from `/srv` with SPA routing (`try_files` → `index.html`), `encode gzip`, cache headers for common static extensions, and **reverse-proxies `/api/*`** to the Compose service `api:8080` so the browser can use one origin.
+The `Dockerfile` is a two-stage build: **Node 22.24** (`node:22.24-alpine`) runs `npm ci` and `npm run build`; **Caddy 2** serves the static `dist` output from `/srv` with SPA routing (`try_files` → `index.html`), `encode gzip`, cache headers for common static extensions, and **reverse-proxies `/api/*`** to the Compose service `api:8080` so the browser can use one origin.
 
-- Default config ([`caddy/Caddyfile`](caddy/Caddyfile)): **HTTP on port 80** only (good for local Compose).
-- Production example ([`caddy/Caddyfile.production`](caddy/Caddyfile.production)): **HTTPS** for `zenmo.fyi` with **Let’s Encrypt** (automatic). Mount it over `/etc/caddy/Caddyfile` on the container, publish **443**, open firewall **80** and **443**, and set **`CADDY_ACME_EMAIL`** for ACME account contact (recommended). Certificate and renewal state persist in Caddy’s **`/data`** volume (the full-stack `docker-compose.yml` in `zenmo-back` mounts **`caddy_data`** there).
+- [`caddy/Caddyfile`](caddy/Caddyfile), the image's default: **HTTPS** for `zenmo.fyi` with **Let’s Encrypt** (automatic). Publish **443**, open firewall **80** and **443**, and set **`CADDY_ACME_EMAIL`** for ACME account contact (recommended). Certificate and renewal state persist in Caddy’s **`/data`** volume (the full-stack `docker-compose.yml` in `zenmo-back` mounts **`caddy_data`** there).
+- [`caddy/Caddyfile.dev`](caddy/Caddyfile.dev): **HTTP on port 80** only, for local use. Mount it over `/etc/caddy/Caddyfile`.
+
+Both import [`caddy/zenmo-app.caddy`](caddy/zenmo-app.caddy), which also serves **`GET /health`** for uptime monitors: `200` `{"status":"UP"}`, `503` when the database is down, `502` when the API is down. Nothing else under the API's `/actuator` is reachable through Caddy.
 
 `VITE_API_URL` is a **build-time** argument (Vite embeds it in the bundle). Change it only by rebuilding the image.
 
@@ -82,23 +84,25 @@ docker build -t zenmo-ui --build-arg VITE_API_URL=relative .
 # split host: point the SPA at another API
 docker build -t zenmo-ui --build-arg VITE_API_URL=https://api.example.com .
 
-docker run --rm -p 8080:80 zenmo-ui
+docker run --rm -p 8080:80 -v "$PWD/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro" zenmo-ui
 ```
 
 ### Full stack (`zenmo-back` Compose)
 
-The `docker-compose.yml` in the `zenmo-back` repository (run `docker compose` from `zenmo-back/`) runs the **zenmo-ui** image from GHCR. For same-origin `/api`, that image must be built with **`VITE_API_URL=relative`** (see the Actions variable above). Compose maps **`HTTP_PORT`** (default **80**) and **`HTTPS_PORT`** (default **443**) to Caddy and keeps the API **internal** (reachable only via `/api` on the UI ports). If you do not use the bundled proxy, build your own image with a different `VITE_API_URL` (Compose only pulls GHCR images; it does not build). To serve on another port:
+The `docker-compose.yml` in the `zenmo-back` repository (run `docker compose` from `zenmo-back/`) runs the **zenmo-ui** image from GHCR. For same-origin `/api`, that image must be built with **`VITE_API_URL=relative`** (see the Actions variable above). Compose maps **`HTTP_PORT`** (default **80**) and **`HTTPS_PORT`** (default **443**) to Caddy and keeps the API **internal** (reachable only via `/api` and `/health` on the UI ports). If you do not use the bundled proxy, build your own image with a different `VITE_API_URL` (Compose only pulls GHCR images; it does not build). To serve on another port:
 
 ```bash
 HTTP_PORT=8080 docker compose up
 ```
 
-**HTTPS in production:** add a volume mount so the active config is the production file, and set your email, for example:
+**Local, plain HTTP:** mount the dev config over the image's one:
 
 ```yaml
 # under ui.volumes:
-#   - ../zenmo-ui/caddy/Caddyfile.production:/etc/caddy/Caddyfile:ro
+#   - ../zenmo-ui/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
 ```
+
+**HTTPS in production:** the image's own config serves `zenmo.fyi`; set your email:
 
 ```bash
 CADDY_ACME_EMAIL=you@domain.tld docker compose up -d

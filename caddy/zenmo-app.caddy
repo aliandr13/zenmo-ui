@@ -8,6 +8,17 @@ handle /api/* {
 	}
 }
 
+# Public health check for uptime monitors: 200/503 from the API (it checks the DB), 502 when the API is down.
+# Only this exact path; the rest of /actuator isn't proxied.
+@health {
+	method GET HEAD
+	path /health
+}
+handle @health {
+	rewrite * /actuator/health
+	reverse_proxy api:8080
+}
+
 @cached path_regexp fileext \.(js|mjs|css|png|jpg|jpeg|gif|ico|svg|woff2?)$
 handle @cached {
 	header Cache-Control "public, max-age=604800, immutable"
