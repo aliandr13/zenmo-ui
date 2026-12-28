@@ -3,7 +3,8 @@ encode gzip
 
 handle /api/* {
 	reverse_proxy api:8080 {
-		header_up Host {host}
+		# Host is passed on unchanged by default. Don't set it to {host}: that drops the port, and on any port but
+		# 80 the API then rejects the site's own requests as cross-origin (403)
 		header_up X-Real-IP {remote_host}
 	}
 }
