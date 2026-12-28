@@ -6,5 +6,7 @@
 }
 
 zenmo.fyi {
+	# HTTPS only, so not in the shared file: Caddyfile.dev serves plain HTTP
+	header >Strict-Transport-Security "max-age=31536000"
 	import zenmo-app.caddy
 }
