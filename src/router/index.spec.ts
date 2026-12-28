@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { AuthExpiredError, NetworkError, getAccessToken, refreshAccessToken, setAuthFailureHandler } from '@/api/client'
-import { me } from '@/api/auth'
+import { authConfig, me } from '@/api/auth'
 import type { CurrentUser } from '@/types/api'
 import router from './index'
 
@@ -17,6 +17,7 @@ vi.mock('@/components/AppLayout.vue', () => ({ default: { template: '<div />' } 
 vi.mock('@/views/DashboardView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/AccountsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/LoginView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/views/RegisterView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/ServerUnavailableView.vue', () => ({ default: { template: '<div />' } }))
 
 /** Registered once when the router module loads, before `mockReset` clears the mock's calls. */
@@ -92,5 +93,24 @@ describe('router guard on page reload (ZEN-060)', () => {
     const route = await reloadAt('/unavailable?redirect=/accounts')
     expect(route.name).toBe('Unavailable')
     expect(refreshApi).not.toHaveBeenCalled()
+  })
+})
+
+describe('/register (#61)', () => {
+  it('opens while registration is enabled', async () => {
+    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: true })
+    expect((await reloadAt('/register')).name).toBe('Register')
+  })
+
+  it('redirects to login when registration is closed', async () => {
+    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: false })
+    // From another public page, so the redirect to login is a real navigation
+    await router.push('/unavailable')
+    expect((await reloadAt('/register')).name).toBe('Login')
+  })
+
+  it('opens when the API does not answer', async () => {
+    vi.mocked(authConfig).mockRejectedValue(new NetworkError())
+    expect((await reloadAt('/register')).name).toBe('Register')
   })
 })

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { isRegistrationOpen } from '@/composables/registrationOpen'
 import AuthLayout from '@/components/AuthLayout.vue'
 import { BForm, BFormGroup, BFormInput, BButton } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -14,6 +15,12 @@ const email = ref('')
 const password = ref('')
 const error = ref('')
 const loading = ref(false)
+/** Hidden until the API answers, so the link doesn't flash when registration is closed. */
+const showRegister = ref(false)
+
+onMounted(async () => {
+  showRegister.value = await isRegistrationOpen()
+})
 
 async function submit() {
   error.value = ''
@@ -44,7 +51,7 @@ async function submit() {
         {{ loading ? 'Signing in…' : 'Sign in' }}
       </BButton>
     </BForm>
-    <template #footer>
+    <template v-if="showRegister" #footer>
       Don't have an account?
       <router-link to="/register" class="link-secondary">Register</router-link>
     </template>

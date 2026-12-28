@@ -1,6 +1,10 @@
 export type AccountType = 'CHECKING' | 'CASH' | 'SAVINGS' | 'CREDIT' | 'LOAN'
 export type TxnStatus = 'PENDING' | 'POSTED'
 
+export interface AuthConfig {
+  registrationEnabled: boolean
+}
+
 export interface RegisterRequest {
   email: string
   password: string
