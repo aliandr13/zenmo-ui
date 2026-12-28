@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { AuthExpiredError, NetworkError, getAccessToken, setAuthFailureHandler } from '@/api/client'
+import { isRegistrationOpen } from '@/composables/registrationOpen'
 import type { UnavailableReason } from '@/composables/unavailableReason'
 
 declare module 'vue-router' {
@@ -26,6 +27,7 @@ const router = createRouter({
       name: 'Register',
       component: () => import('@/views/RegisterView.vue'),
       meta: { public: true },
+      beforeEnter: async () => (await isRegistrationOpen()) || { name: 'Login' },
     },
     {
       // A page reload could not restore the session because the API is unreachable or failed (not logged out).
