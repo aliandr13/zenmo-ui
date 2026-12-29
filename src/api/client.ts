@@ -112,10 +112,32 @@ async function doRefresh(): Promise<string> {
   return data.accessToken
 }
 
+/** Longest wait for another tab's refresh, so that one stuck tab can't block the others. */
+const REFRESH_LOCK_WAIT_MS = 10_000
+
+/**
+ * One tab at a time: the tabs share the refresh cookie and the API accepts each token once, so of two parallel refreshes
+ * one would get a 401 and go to login. The tab that waited sends the cookie the first one received.
+ */
+async function refreshInTurn(): Promise<string> {
+  // Only in secure contexts (HTTPS, localhost); elsewhere, e.g. a dev server opened over the LAN, tabs don't wait.
+  if (!navigator.locks) return doRefresh()
+  let started = false
+  try {
+    return await navigator.locks.request('zenmo-refresh', { signal: AbortSignal.timeout(REFRESH_LOCK_WAIT_MS) }, () => {
+      started = true
+      return doRefresh()
+    })
+  } catch (e) {
+    if (started) throw e
+    return doRefresh()
+  }
+}
+
 /** Single-flight: parallel 401s share one refresh call (the refresh token rotates on every use). */
 export function refreshAccessToken(): Promise<string> {
   if (!refreshPromise)
-    refreshPromise = doRefresh().finally(() => {
+    refreshPromise = refreshInTurn().finally(() => {
       refreshPromise = null
     })
   return refreshPromise

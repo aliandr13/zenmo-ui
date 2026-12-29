@@ -1,12 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { AuthExpiredError, NetworkError, getAccessToken, setAuthFailureHandler } from '@/api/client'
-import { isRegistrationOpen } from '@/composables/registrationOpen'
+import { authOptions } from '@/composables/authOptions'
 import type { UnavailableReason } from '@/composables/unavailableReason'
 
 declare module 'vue-router' {
   interface RouteMeta {
-    /** Reachable without a session (login, register, confirm email). */
+    /** Reachable without a session (login, register, links from emails). */
     public?: boolean
     /** Needs a session; the guard restores it from the refresh cookie or redirects to login. */
     requiresAuth?: boolean
@@ -27,13 +27,26 @@ const router = createRouter({
       name: 'Register',
       component: () => import('@/views/RegisterView.vue'),
       meta: { public: true },
-      beforeEnter: async () => (await isRegistrationOpen()) || { name: 'Login' },
+      beforeEnter: async () => (await authOptions()).registrationEnabled || { name: 'Login' },
     },
     {
       // From the confirmation email, `#token=…`. Public: the link may be opened on another device.
       path: '/confirm-email',
       name: 'ConfirmEmail',
       component: () => import('@/views/ConfirmEmailView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/forgot-password',
+      name: 'ForgotPassword',
+      component: () => import('@/views/ForgotPasswordView.vue'),
+      meta: { public: true },
+    },
+    {
+      // From the password reset email, `#token=…`
+      path: '/reset-password',
+      name: 'ResetPassword',
+      component: () => import('@/views/ResetPasswordView.vue'),
       meta: { public: true },
     },
     {

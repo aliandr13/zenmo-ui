@@ -19,30 +19,40 @@ function mountLogin() {
 
 describe('LoginView (#61)', () => {
   it('shows the Register link once the API says registration is open', async () => {
-    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: true })
+    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: true, passwordResetEnabled: false })
     const wrapper = mountLogin()
     expect(wrapper.text()).not.toContain('Register')
     await flushPromises()
     expect(wrapper.text()).toContain('Register')
+    expect(wrapper.text()).not.toContain('Forgot password?')
+  })
+
+  it('shows the Forgot password link once the API says it sends email (#65)', async () => {
+    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: false, passwordResetEnabled: true })
+    const wrapper = mountLogin()
+    expect(wrapper.text()).not.toContain('Forgot password?')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Forgot password?')
   })
 
   it('has no Register link when registration is closed', async () => {
-    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: false })
+    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: false, passwordResetEnabled: true })
     const wrapper = mountLogin()
     await flushPromises()
     expect(wrapper.text()).not.toContain('Register')
     expect(wrapper.text()).not.toContain("Don't have an account?")
   })
 
-  it('keeps the Register link when the API does not answer', async () => {
+  it('keeps both links when the API does not answer', async () => {
     vi.mocked(authConfig).mockRejectedValue(new NetworkError())
     const wrapper = mountLogin()
     await flushPromises()
     expect(wrapper.text()).toContain('Register')
+    expect(wrapper.text()).toContain('Forgot password?')
   })
 
   it('shows the message of a rejected login, e.g. over the rate limit', async () => {
-    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: false })
+    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: false, passwordResetEnabled: true })
     login.mockRejectedValue(new Error('Too many attempts. Please try again in 15 minutes.'))
     const wrapper = mountLogin()
     await wrapper.find('form').trigger('submit')

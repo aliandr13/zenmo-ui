@@ -4,37 +4,24 @@
  * confirming on load would use the link up without the user. "Get a new link" goes to the dashboard, whose banner
  * sends one (logged-out users pass through login).
  */
-import { ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { BButton, BSpinner } from 'bootstrap-vue-next'
 import AuthLayout from '@/components/AuthLayout.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import { ApiError } from '@/api/client'
 import { verifyEmail } from '@/api/email'
-
-const route = useRoute()
-const router = useRouter()
+import { useLinkToken } from '@/composables/useLinkToken'
 
 const state = ref<'noToken' | 'ready' | 'confirmed' | 'invalid'>('noToken')
-const token = ref('')
 const loading = ref(false)
 const error = ref('')
 
-// Watched, not read once: opening another link in this tab changes only the fragment and doesn't reload the page.
-watch(
-  () => route.hash,
-  (hash) => {
-    const linkToken = new URLSearchParams(hash.slice(1)).get('token')
-    if (!linkToken) return
-    token.value = linkToken
-    state.value = 'ready'
-    loading.value = false
-    error.value = ''
-    // Keep the token out of the address bar and the browser history
-    void router.replace({ path: route.path })
-  },
-  { immediate: true },
-)
+const token = useLinkToken(() => {
+  state.value = 'ready'
+  loading.value = false
+  error.value = ''
+})
 
 async function confirm() {
   const sent = token.value

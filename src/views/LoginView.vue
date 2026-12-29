@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { isRegistrationOpen } from '@/composables/registrationOpen'
+import { authOptions } from '@/composables/authOptions'
 import AuthLayout from '@/components/AuthLayout.vue'
 import { BForm, BFormGroup, BFormInput, BButton } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -15,11 +15,14 @@ const email = ref('')
 const password = ref('')
 const error = ref('')
 const loading = ref(false)
-/** Hidden until the API answers, so the link doesn't flash when registration is closed. */
+/** Both hidden until the API answers, so a link doesn't flash when registration is closed or email is off. */
 const showRegister = ref(false)
+const showForgot = ref(false)
 
 onMounted(async () => {
-  showRegister.value = await isRegistrationOpen()
+  const options = await authOptions()
+  showRegister.value = options.registrationEnabled
+  showForgot.value = options.passwordResetEnabled
 })
 
 async function submit() {
@@ -50,10 +53,13 @@ async function submit() {
       <BButton type="submit" variant="primary" class="w-100" :disabled="loading">
         {{ loading ? 'Signing in…' : 'Sign in' }}
       </BButton>
+      <div v-if="showForgot" class="text-center small mt-3">
+        <router-link to="/forgot-password">Forgot password?</router-link>
+      </div>
     </BForm>
     <template v-if="showRegister" #footer>
       Don't have an account?
-      <router-link to="/register" class="link-secondary">Register</router-link>
+      <router-link to="/register">Register</router-link>
     </template>
   </AuthLayout>
 </template>

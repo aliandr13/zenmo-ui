@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { newPasswordError } from '@/composables/passwordRules'
 import AuthLayout from '@/components/AuthLayout.vue'
 import { BForm, BFormGroup, BFormInput, BButton } from 'bootstrap-vue-next'
 import ErrorAlert from '@/components/ErrorAlert.vue'
@@ -15,11 +16,8 @@ const error = ref('')
 const loading = ref(false)
 
 async function submit() {
-  error.value = ''
-  if (password.value.length < 8) {
-    error.value = 'Password must be at least 8 characters'
-    return
-  }
+  error.value = newPasswordError(password.value)
+  if (error.value) return
   loading.value = true
   try {
     await auth.register(email.value, password.value)
@@ -55,7 +53,7 @@ async function submit() {
     </BForm>
     <template #footer>
       Already have an account?
-      <router-link to="/login" class="link-secondary">Log in</router-link>
+      <router-link to="/login">Log in</router-link>
     </template>
   </AuthLayout>
 </template>
