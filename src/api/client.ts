@@ -18,6 +18,7 @@ export type RequestInitWithAuth = RequestInit & { skipAuth?: boolean }
  */
 let accessToken: string | null = null
 let refreshPromise: Promise<string> | null = null
+let logoutPromise: Promise<void> | null = null
 /**
  * Changes when a session starts or ends (login, logout, expiry), not on refresh. A request or refresh started in another
  * session must not touch the current one.
@@ -151,7 +152,13 @@ async function inTurn<T>(waitMs: number, action: () => Promise<T>): Promise<T> {
 }
 
 /** Single-flight: parallel 401s share one refresh call (the refresh token rotates on every use). */
-export function refreshAccessToken(): Promise<string> {
+export async function refreshAccessToken(): Promise<string> {
+  // The page stays usable while a logout runs: a click then must not restore the session, e.g. if the logout fails.
+  // Rejected only once it is done, or the login page could open and a login there be revoked by this logout.
+  if (logoutPromise) {
+    await logoutPromise
+    throw new AuthExpiredError()
+  }
   if (!refreshPromise) {
     const generation = sessionGeneration
     const refresh = inTurn(REFRESH_WAIT_MS, () => doRefresh(generation)).finally(() => {
@@ -166,8 +173,15 @@ export function refreshAccessToken(): Promise<string> {
  * Ends the session here at once, then revokes the refresh token on the server and clears the cookie. Best effort. Waits
  * for a running refresh, also of this tab, so that it revokes the newest token.
  */
-export async function logoutSession(): Promise<void> {
+export function logoutSession(): Promise<void> {
   clearTokens()
+  logoutPromise ??= revokeSession().finally(() => {
+    logoutPromise = null
+  })
+  return logoutPromise
+}
+
+async function revokeSession(): Promise<void> {
   try {
     await inTurn(LOGOUT_WAIT_MS, () => fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', credentials: 'include' }))
   } catch {
