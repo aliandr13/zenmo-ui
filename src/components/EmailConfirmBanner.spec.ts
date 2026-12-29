@@ -71,7 +71,26 @@ describe('EmailConfirmBanner (#78)', () => {
     await flushPromises()
     expect(sendApi).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-test="sent"]').text()).toContain('a@b.c')
-    expect(wrapper.find('[data-test="send"]').exists()).toBe(false)
+  })
+
+  it('can send again, and shows the limit once it is reached', async () => {
+    sendApi
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ApiError('Too many attempts. Please try again in 59 minutes.', 429))
+    const { wrapper } = await mountBanner()
+    const button = () => wrapper.find('[data-test="send"]')
+    for (const calls of [1, 2]) {
+      await button().trigger('click')
+      await flushPromises()
+      expect(sendApi).toHaveBeenCalledTimes(calls)
+      expect(wrapper.find('[data-test="sent"]').exists()).toBe(true)
+      expect(button().text()).toBe('Send again')
+      expect(button().attributes('disabled')).toBeUndefined()
+    }
+    await button().trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="send-error"]').text()).toContain('59 minutes')
   })
 
   it('disappears on send when the address was confirmed meanwhile', async () => {

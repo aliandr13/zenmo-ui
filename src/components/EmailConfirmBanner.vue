@@ -70,12 +70,11 @@ async function send() {
       <span v-if="sent" class="text-break" data-test="sent">
         We sent a confirmation link to {{ settings?.email }}. Check your inbox and spam folder.
       </span>
-      <template v-else>
-        <span class="text-break">Please confirm your email address ({{ settings?.email }}).</span>
-        <BButton variant="warning" size="sm" :disabled="sending" data-test="send" @click="send">
-          {{ sending ? 'Sending…' : 'Send confirmation email' }}
-        </BButton>
-      </template>
+      <span v-else class="text-break">Please confirm your email address ({{ settings?.email }}).</span>
+      <!-- Stays after sending: the email may get lost, or its link expire while this tab is open -->
+      <BButton variant="warning" size="sm" :disabled="sending" data-test="send" @click="send">
+        {{ sending ? 'Sending…' : sent ? 'Send again' : 'Send confirmation email' }}
+      </BButton>
     </div>
     <div v-if="error" class="text-danger-emphasis small mt-2" data-test="send-error">{{ error }}</div>
   </div>
