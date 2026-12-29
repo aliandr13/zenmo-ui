@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router'
 import { RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
+import EmailConfirmBanner from '@/components/EmailConfirmBanner.vue'
 import {
   BNavbar,
   BNavbarBrand,
@@ -69,6 +70,7 @@ function setTheme(mode: 'light' | 'dark' | 'system') {
       </BCollapse>
     </BNavbar>
     <main class="main container py-4">
+      <EmailConfirmBanner />
       <router-view />
     </main>
     <footer class="text-center text-body-secondary small py-2">Zenmo v{{ appVersion }}</footer>
