@@ -28,6 +28,9 @@ npm run dev
 
 Open the URL shown (e.g. http://localhost:5173). Register or log in, then use Dashboard, Accounts, Transactions, Bills, and Categories.
 
+**Confirming an email address:** while the API sends email (locally to Mailpit, see the `zenmo-back` README), a banner
+asks users to confirm their address. The link in the email opens `/confirm-email#token=…`.
+
 ## Build
 
 ```bash

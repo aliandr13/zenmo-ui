@@ -6,7 +6,7 @@ import type { UnavailableReason } from '@/composables/unavailableReason'
 
 declare module 'vue-router' {
   interface RouteMeta {
-    /** Reachable without a session (login, register). */
+    /** Reachable without a session (login, register, confirm email). */
     public?: boolean
     /** Needs a session; the guard restores it from the refresh cookie or redirects to login. */
     requiresAuth?: boolean
@@ -28,6 +28,13 @@ const router = createRouter({
       component: () => import('@/views/RegisterView.vue'),
       meta: { public: true },
       beforeEnter: async () => (await isRegistrationOpen()) || { name: 'Login' },
+    },
+    {
+      // From the confirmation email, `#token=…`. Public: the link may be opened on another device.
+      path: '/confirm-email',
+      name: 'ConfirmEmail',
+      component: () => import('@/views/ConfirmEmailView.vue'),
+      meta: { public: true },
     },
     {
       // A page reload could not restore the session because the API is unreachable or failed (not logged out).

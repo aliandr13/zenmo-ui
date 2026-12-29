@@ -29,6 +29,14 @@ export interface CurrentUser {
   email: string
 }
 
+export interface EmailSettings {
+  email: string
+  /** The user confirmed the address with the link sent to it. */
+  emailVerified: boolean
+  /** The API sends email; if false, a confirmation link can't be requested (409). */
+  emailEnabled: boolean
+}
+
 export interface AccountRequest {
   name: string
   type: AccountType

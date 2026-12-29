@@ -40,6 +40,17 @@ export class NetworkError extends Error {
   }
 }
 
+/** The API answered with an error status; `message` is the API's own text, ready to show. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
 /** `fetch` rejects with a TypeError whose message depends on the browser (Chrome, Safari, Firefox). */
 function isFetchNetworkFailure(e: unknown): boolean {
   if (!(e instanceof Error)) return false
@@ -189,7 +200,7 @@ export async function apiJson<T>(path: string, init: RequestInitWithAuth = {}): 
       logUnreachable(path, `HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`)
       throw new NetworkError()
     }
-    throw new Error(apiMsg || text || `HTTP ${res.status}`)
+    throw new ApiError(apiMsg || text || `HTTP ${res.status}`, res.status)
   }
   return text ? JSON.parse(text) : (null as T)
 }

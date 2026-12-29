@@ -18,6 +18,7 @@ vi.mock('@/views/DashboardView.vue', () => ({ default: { template: '<div />' } }
 vi.mock('@/views/AccountsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/LoginView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/RegisterView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/views/ConfirmEmailView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/ServerUnavailableView.vue', () => ({ default: { template: '<div />' } }))
 
 /** Registered once when the router module loads, before `mockReset` clears the mock's calls. */
@@ -92,6 +93,15 @@ describe('router guard on page reload (ZEN-060)', () => {
   it('reaches /unavailable without a session', async () => {
     const route = await reloadAt('/unavailable?redirect=/accounts')
     expect(route.name).toBe('Unavailable')
+    expect(refreshApi).not.toHaveBeenCalled()
+  })
+})
+
+describe('/confirm-email (#78)', () => {
+  it('opens without a session and keeps the token in the fragment', async () => {
+    const route = await reloadAt('/confirm-email#token=abc')
+    expect(route.name).toBe('ConfirmEmail')
+    expect(route.hash).toBe('#token=abc')
     expect(refreshApi).not.toHaveBeenCalled()
   })
 })
