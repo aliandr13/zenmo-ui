@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { ApiError } from '@/api/client'
 import { emailSettings, sendVerificationEmail } from '@/api/email'
@@ -26,6 +26,10 @@ async function returnToTab(event: 'focus' | 'visibilitychange' = 'focus') {
 
 beforeEach(() => {
   settingsApi.mockResolvedValue(unconfirmed)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('EmailConfirmBanner (#78)', () => {
@@ -73,7 +77,8 @@ describe('EmailConfirmBanner (#78)', () => {
     expect(wrapper.find('[data-test="sent"]').text()).toContain('a@b.c')
   })
 
-  it('can send again, and shows the limit once it is reached', async () => {
+  it('can send again after a minute, and shows the limit once it is reached', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     sendApi
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(undefined)
@@ -85,12 +90,19 @@ describe('EmailConfirmBanner (#78)', () => {
       await flushPromises()
       expect(sendApi).toHaveBeenCalledTimes(calls)
       expect(wrapper.find('[data-test="sent"]').exists()).toBe(true)
+      expect(button().text()).toBe('Send again in 60 s')
+      expect(button().attributes('disabled')).toBeDefined()
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(button().text()).toBe('Send again in 1 s')
+      expect(button().attributes('disabled')).toBeDefined()
+      await vi.advanceTimersByTimeAsync(1000)
       expect(button().text()).toBe('Send again')
       expect(button().attributes('disabled')).toBeUndefined()
     }
     await button().trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="send-error"]').text()).toContain('59 minutes')
+    expect(button().text()).toBe('Send again')
   })
 
   it('disappears on send when the address was confirmed meanwhile', async () => {
@@ -109,6 +121,17 @@ describe('EmailConfirmBanner (#78)', () => {
     await flushPromises()
     expect(wrapper.find('[data-test="send-error"]').text()).toContain('20 minutes')
     expect(wrapper.find('[data-test="send"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('stops the countdown once unmounted', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    sendApi.mockResolvedValue(undefined)
+    const { wrapper } = await mountBanner()
+    await wrapper.find('[data-test="send"]').trigger('click')
+    await flushPromises()
+    expect(vi.getTimerCount()).toBe(1)
+    wrapper.unmount()
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('stops listening once unmounted', async () => {

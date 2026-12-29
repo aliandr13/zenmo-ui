@@ -16,6 +16,29 @@ const sending = ref(false)
 const sent = ref(false)
 const error = ref('')
 
+/** Pause after a send: an email takes a while to arrive, and the API allows only a few per hour. */
+const RESEND_WAIT_MS = 60_000
+const secondsLeft = ref(0)
+let countdown: ReturnType<typeof setInterval> | undefined
+
+const buttonText = computed(() => {
+  if (sending.value) return 'Sending…'
+  if (secondsLeft.value > 0) return `Send again in ${secondsLeft.value} s`
+  return sent.value ? 'Send again' : 'Send confirmation email'
+})
+
+function startCountdown() {
+  // From the clock, not by counting ticks: browsers slow timers down in background tabs
+  const end = Date.now() + RESEND_WAIT_MS
+  const tick = () => {
+    secondsLeft.value = Math.max(0, Math.ceil((end - Date.now()) / 1000))
+    if (secondsLeft.value === 0) clearInterval(countdown)
+  }
+  clearInterval(countdown)
+  countdown = setInterval(tick, 1000)
+  tick()
+}
+
 let loading = false
 
 async function load() {
@@ -43,6 +66,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearInterval(countdown)
   document.removeEventListener('visibilitychange', reloadOnReturn)
   window.removeEventListener('focus', reloadOnReturn)
 })
@@ -52,6 +76,7 @@ async function send() {
   sending.value = true
   try {
     await sendVerificationEmail()
+    startCountdown()
     // The API sends nothing if the address was confirmed meanwhile; loading the status then hides the banner
     await load()
     sent.value = true
@@ -65,17 +90,20 @@ async function send() {
 
 <template>
   <!-- Not BAlert: that is an assertive, focusable alert, too loud for a reminder on every page -->
-  <div v-if="visible" class="alert alert-warning" role="status" data-test="email-banner">
+  <div v-if="visible" class="alert alert-warning" data-test="email-banner">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <span v-if="sent" class="text-break" data-test="sent">
-        We sent a confirmation link to {{ settings?.email }}. Check your inbox and spam folder.
+      <!-- Only the text is announced to screen readers, not every second of the button's countdown -->
+      <span class="text-break" role="status">
+        <span v-if="sent" data-test="sent">
+          We sent a confirmation link to {{ settings?.email }}. Check your inbox and spam folder.
+        </span>
+        <template v-else>Please confirm your email address ({{ settings?.email }}).</template>
       </span>
-      <span v-else class="text-break">Please confirm your email address ({{ settings?.email }}).</span>
       <!-- Stays after sending: the email may get lost, or its link expire while this tab is open -->
-      <BButton variant="warning" size="sm" :disabled="sending" data-test="send" @click="send">
-        {{ sending ? 'Sending…' : sent ? 'Send again' : 'Send confirmation email' }}
+      <BButton variant="warning" size="sm" :disabled="sending || secondsLeft > 0" data-test="send" @click="send">
+        {{ buttonText }}
       </BButton>
     </div>
-    <div v-if="error" class="text-danger-emphasis small mt-2" data-test="send-error">{{ error }}</div>
+    <div v-if="error" role="alert" class="text-danger-emphasis small mt-2" data-test="send-error">{{ error }}</div>
   </div>
 </template>
