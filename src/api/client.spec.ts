@@ -173,6 +173,38 @@ describe('logout during a refresh (#88)', () => {
     expect(getAccessToken()).toBeNull()
   })
 
+  it.each([true, false])(
+    'does not restore the session while it runs, even if it fails (Web Locks: %s)',
+    async (locks) => {
+      if (locks) stubLocks()
+      let failLogout!: (e: Error) => void
+      fetchMock.mockImplementation((url) =>
+        String(url).endsWith('/logout')
+          ? new Promise((_, reject) => (failLogout = reject))
+          : Promise.resolve(tokens('restored')),
+      )
+      const logout = logoutSession()
+      const settled = vi.fn()
+      const refresh = refreshAccessToken().catch((e: unknown) => e)
+      void refresh.then(settled)
+      await vi.waitFor(() => expect(calls()).toEqual(['auth/logout']))
+      expect(settled).not.toHaveBeenCalled()
+      failLogout(new TypeError('Failed to fetch'))
+      await logout
+      expect(await refresh).toBeInstanceOf(AuthExpiredError)
+      expect(getAccessToken()).toBeNull()
+      expect(calls()).toEqual(['auth/logout'])
+      // Over: a later refresh is a normal one again
+      await expect(refreshAccessToken()).resolves.toBe('restored')
+    },
+  )
+
+  it('sends one request for two clicks', async () => {
+    fetchMock.mockImplementation(async () => loggedOut())
+    await Promise.all([logoutSession(), logoutSession()])
+    expect(calls()).toEqual(['auth/logout'])
+  })
+
   it('still ends an expired session and reports it once', async () => {
     fetchMock.mockImplementation(async () => new Response('{}', { status: 401 }))
     await Promise.allSettled([apiJson('/api/accounts'), apiJson('/api/bills')])
