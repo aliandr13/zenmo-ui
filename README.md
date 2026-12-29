@@ -31,6 +31,9 @@ Open the URL shown (e.g. http://localhost:5173). Register or log in, then use Da
 **Confirming an email address:** while the API sends email (locally to Mailpit, see the `zenmo-back` README), a banner
 asks users to confirm their address. The link in the email opens `/confirm-email#token=…`.
 
+**Resetting a password:** also only while the API sends email. "Forgot password?" on the login page opens
+`/forgot-password`; the link in the email opens `/reset-password#token=…`.
+
 ## Build
 
 ```bash

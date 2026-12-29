@@ -3,6 +3,8 @@ export type TxnStatus = 'PENDING' | 'POSTED'
 
 export interface AuthConfig {
   registrationEnabled: boolean
+  /** The API sends email, so it can send reset links. */
+  passwordResetEnabled: boolean
 }
 
 export interface RegisterRequest {

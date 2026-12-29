@@ -19,6 +19,8 @@ vi.mock('@/views/AccountsView.vue', () => ({ default: { template: '<div />' } })
 vi.mock('@/views/LoginView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/RegisterView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/ConfirmEmailView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/views/ForgotPasswordView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/views/ResetPasswordView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/ServerUnavailableView.vue', () => ({ default: { template: '<div />' } }))
 
 /** Registered once when the router module loads, before `mockReset` clears the mock's calls. */
@@ -97,23 +99,33 @@ describe('router guard on page reload (ZEN-060)', () => {
   })
 })
 
-describe('/confirm-email (#78)', () => {
-  it('opens without a session and keeps the token in the fragment', async () => {
-    const route = await reloadAt('/confirm-email#token=abc')
-    expect(route.name).toBe('ConfirmEmail')
+describe('links from emails (#78, #65)', () => {
+  it.each([
+    ['/confirm-email', 'ConfirmEmail'],
+    ['/reset-password', 'ResetPassword'],
+  ])('%s opens without a session and keeps the token in the fragment', async (path, name) => {
+    const route = await reloadAt(`${path}#token=abc`)
+    expect(route.name).toBe(name)
     expect(route.hash).toBe('#token=abc')
+    expect(refreshApi).not.toHaveBeenCalled()
+  })
+})
+
+describe('/forgot-password (#65)', () => {
+  it('opens without a session', async () => {
+    expect((await reloadAt('/forgot-password')).name).toBe('ForgotPassword')
     expect(refreshApi).not.toHaveBeenCalled()
   })
 })
 
 describe('/register (#61)', () => {
   it('opens while registration is enabled', async () => {
-    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: true })
+    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: true, passwordResetEnabled: true })
     expect((await reloadAt('/register')).name).toBe('Register')
   })
 
   it('redirects to login when registration is closed', async () => {
-    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: false })
+    vi.mocked(authConfig).mockResolvedValue({ registrationEnabled: false, passwordResetEnabled: true })
     // From another public page, so the redirect to login is a real navigation
     await router.push('/unavailable')
     expect((await reloadAt('/register')).name).toBe('Login')
