@@ -18,6 +18,11 @@ export type RequestInitWithAuth = RequestInit & { skipAuth?: boolean }
  */
 let accessToken: string | null = null
 let refreshPromise: Promise<string> | null = null
+/**
+ * Changes when a session starts or ends (login, logout, expiry), not on refresh. A request or refresh started in another
+ * session must not touch the current one.
+ */
+let sessionGeneration = 0
 let onAuthFailure: (() => void) | null = null
 
 /** The refresh token is invalid, expired or revoked: the user must log in again. */
@@ -72,11 +77,14 @@ function logUnreachable(path: string, detail: unknown) {
 
 export function setAccessToken(access: string) {
   accessToken = access
+  refreshPromise = null
+  sessionGeneration++
 }
 
 export function clearTokens() {
   accessToken = null
   refreshPromise = null
+  sessionGeneration++
 }
 
 export function getAccessToken(): string | null {
@@ -88,7 +96,12 @@ export function setAuthFailureHandler(handler: () => void) {
   onAuthFailure = handler
 }
 
-async function doRefresh(): Promise<string> {
+async function doRefresh(generation: number): Promise<string> {
+  // The session can end while this waits for its turn or for the answer
+  const checkSession = () => {
+    if (generation !== sessionGeneration) throw new AuthExpiredError()
+  }
+  checkSession()
   // The API can't be reached: the session may still be valid, so keep it (the caller shows Retry, not login).
   let res: Response
   try {
@@ -108,49 +121,57 @@ async function doRefresh(): Promise<string> {
     throw new Error(err.message || `Refresh failed (HTTP ${res.status})`)
   }
   const data = await res.json()
+  checkSession()
   accessToken = data.accessToken
   return data.accessToken
 }
 
-/** Longest wait for another tab's refresh, so that one stuck tab can't block the others. */
-const REFRESH_LOCK_WAIT_MS = 10_000
+/** Longest waits for another tab's turn, so that one stuck tab can't block the others. */
+const REFRESH_WAIT_MS = 10_000
+const LOGOUT_WAIT_MS = 3_000
 
 /**
- * One tab at a time: the tabs share the refresh cookie and the API accepts each token once, so of two parallel refreshes
- * one would get a 401 and go to login. The tab that waited sends the cookie the first one received.
+ * Runs what changes the refresh cookie in one tab at a time. The tabs share the cookie and the API accepts each token
+ * once: of two parallel refreshes one would get a 401 and go to login, and a logout during a refresh would send the
+ * already replaced token, which revokes nothing. The tab that waited sends the cookie the first one received.
  */
-async function refreshInTurn(): Promise<string> {
+async function inTurn<T>(waitMs: number, action: () => Promise<T>): Promise<T> {
   // Only in secure contexts (HTTPS, localhost); elsewhere, e.g. a dev server opened over the LAN, tabs don't wait.
-  if (!navigator.locks) return doRefresh()
+  if (!navigator.locks) return action()
   let started = false
   try {
-    return await navigator.locks.request('zenmo-refresh', { signal: AbortSignal.timeout(REFRESH_LOCK_WAIT_MS) }, () => {
+    return await navigator.locks.request('zenmo-refresh', { signal: AbortSignal.timeout(waitMs) }, () => {
       started = true
-      return doRefresh()
+      return action()
     })
   } catch (e) {
     if (started) throw e
-    return doRefresh()
+    return action()
   }
 }
 
 /** Single-flight: parallel 401s share one refresh call (the refresh token rotates on every use). */
 export function refreshAccessToken(): Promise<string> {
-  if (!refreshPromise)
-    refreshPromise = refreshInTurn().finally(() => {
-      refreshPromise = null
+  if (!refreshPromise) {
+    const generation = sessionGeneration
+    const refresh = inTurn(REFRESH_WAIT_MS, () => doRefresh(generation)).finally(() => {
+      if (refreshPromise === refresh) refreshPromise = null
     })
+    refreshPromise = refresh
+  }
   return refreshPromise
 }
 
-/** Revokes the refresh token on the server and clears the cookie. Best effort. */
+/**
+ * Ends the session here at once, then revokes the refresh token on the server and clears the cookie. Best effort. Waits
+ * for a running refresh, also of this tab, so that it revokes the newest token.
+ */
 export async function logoutSession(): Promise<void> {
+  clearTokens()
   try {
-    await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', credentials: 'include' })
+    await inTurn(LOGOUT_WAIT_MS, () => fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', credentials: 'include' }))
   } catch {
-    /* offline: the cookie stays until it expires; the in-memory token is cleared anyway */
-  } finally {
-    clearTokens()
+    /* offline: the cookie stays until it expires */
   }
 }
 
@@ -180,17 +201,24 @@ export async function apiFetch(path: string, init: RequestInitWithAuth = {}): Pr
     return fetch(url, { credentials: 'include', ...opts, headers })
   }
 
+  const generation = sessionGeneration
+  const sessionEnded = () =>
+    new Response(JSON.stringify({ message: 'Session expired. Please log in again.' }), { status: 401 })
   let res = await doRequest(skipAuth ? null : accessToken)
 
   if (!skipAuth && res.status === 401) {
+    // Logged out (and maybe in again) meanwhile: neither refresh nor end the current session for this old request
+    if (generation !== sessionGeneration) return sessionEnded()
     try {
       const newAccess = await refreshAccessToken()
       res = await doRequest(newAccess)
     } catch (e) {
       if (!(e instanceof AuthExpiredError)) throw e
-      clearTokens()
-      onAuthFailure?.()
-      return new Response(JSON.stringify({ message: 'Session expired. Please log in again.' }), { status: 401 })
+      if (generation === sessionGeneration) {
+        clearTokens()
+        onAuthFailure?.()
+      }
+      return sessionEnded()
     }
   }
 

@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, AuthExpiredError, NetworkError, apiJson, refreshAccessToken } from './client'
+import {
+  ApiError,
+  AuthExpiredError,
+  NetworkError,
+  apiJson,
+  getAccessToken,
+  logoutSession,
+  refreshAccessToken,
+  setAccessToken,
+  setAuthFailureHandler,
+} from './client'
 
 const fetchMock = vi.fn<typeof fetch>()
 
@@ -35,21 +45,21 @@ describe('refreshAccessToken (ZEN-060)', () => {
   })
 })
 
+/** Web Locks of one browser, shared by "tabs" (module instances): runs the callbacks one after another. */
+function stubLocks() {
+  let last: Promise<unknown> = Promise.resolve()
+  const request = vi.fn((_name: string, _options: LockOptions, callback: () => Promise<unknown>) => {
+    const result = last.then(callback)
+    last = result.catch(() => {})
+    return result
+  })
+  vi.stubGlobal('navigator', { locks: { request } })
+  return request
+}
+
+const tokens = (accessToken: string) => new Response(JSON.stringify({ accessToken }), { status: 200 })
+
 describe('refresh in several tabs (#65)', () => {
-  /** Web Locks of one browser, shared by "tabs" (module instances): runs the callbacks one after another. */
-  function stubLocks() {
-    let last: Promise<unknown> = Promise.resolve()
-    const request = vi.fn((_name: string, _options: LockOptions, callback: () => Promise<unknown>) => {
-      const result = last.then(callback)
-      last = result.catch(() => {})
-      return result
-    })
-    vi.stubGlobal('navigator', { locks: { request } })
-    return request
-  }
-
-  const tokens = (accessToken: string) => new Response(JSON.stringify({ accessToken }), { status: 200 })
-
   it('waits for the refresh of another tab', async () => {
     const request = stubLocks()
     vi.resetModules()
@@ -77,6 +87,97 @@ describe('refresh in several tabs (#65)', () => {
     stubLocks().mockRejectedValue(new DOMException('Timed out', 'TimeoutError'))
     fetchMock.mockResolvedValue(tokens('a'))
     await expect(refreshAccessToken()).resolves.toBe('a')
+  })
+})
+
+describe('logout during a refresh (#88)', () => {
+  const calls = () => fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*\/api\//, ''))
+  const onAuthFailure = vi.fn()
+
+  /** The refresh stays open until `answer` is called; everything else is answered from `others`. */
+  function holdRefresh(others: (path: string, init?: RequestInit) => Response) {
+    let answer!: (res: Response) => void
+    const held = new Promise<Response>((resolve) => (answer = resolve))
+    fetchMock.mockImplementation((url, init) =>
+      String(url).endsWith('/refresh') ? held : Promise.resolve(others(String(url), init)),
+    )
+    return answer
+  }
+
+  const loggedOut = () => new Response(null, { status: 204 })
+
+  beforeEach(() => {
+    setAuthFailureHandler(onAuthFailure)
+    setAccessToken('old')
+  })
+
+  it('waits for the refresh of another tab, so it revokes the new token', async () => {
+    const request = stubLocks()
+    vi.resetModules()
+    const otherTab = await import('./client')
+    const answer = holdRefresh(loggedOut)
+    const refresh = otherTab.refreshAccessToken()
+    const logout = logoutSession()
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    expect(getAccessToken()).toBeNull()
+    expect(calls()).toEqual(['auth/refresh'])
+    answer(tokens('b'))
+    await Promise.all([refresh, logout])
+    expect(calls()).toEqual(['auth/refresh', 'auth/logout'])
+  })
+
+  it.each([true, false])('drops the refresh and the request waiting for it (Web Locks: %s)', async (locks) => {
+    if (locks) stubLocks()
+    const answer = holdRefresh((path) => (path.endsWith('/logout') ? loggedOut() : new Response('', { status: 401 })))
+    const waiting = apiJson('/api/accounts').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(calls()).toContain('auth/refresh'))
+    const logout = logoutSession()
+    answer(tokens('late'))
+    await logout
+    expect(await waiting).toMatchObject({ status: 401 })
+    expect(getAccessToken()).toBeNull()
+    expect(calls().filter((path) => path === 'accounts')).toHaveLength(1)
+    expect(onAuthFailure).not.toHaveBeenCalled()
+  })
+
+  it('leaves a login right after logout alone', async () => {
+    const answer = holdRefresh((path) => (path.endsWith('/logout') ? loggedOut() : new Response('', { status: 401 })))
+    const waiting = apiJson('/api/accounts').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(calls()).toContain('auth/refresh'))
+    await logoutSession()
+    setAccessToken('new')
+    answer(new Response('{}', { status: 401 }))
+    await waiting
+    expect(getAccessToken()).toBe('new')
+    expect(onAuthFailure).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late 401 of a request from before the login', async () => {
+    let answer!: (res: Response) => void
+    fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const old = apiJson('/api/accounts').catch((e: unknown) => e)
+    setAccessToken('new')
+    answer(new Response('', { status: 401 }))
+    expect(await old).toMatchObject({ status: 401 })
+    expect(calls()).toEqual(['accounts'])
+    expect(getAccessToken()).toBe('new')
+  })
+
+  it('logs out anyway when another tab holds its turn too long, or offline', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    stubLocks().mockRejectedValue(new DOMException('Timed out', 'TimeoutError'))
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await logoutSession()
+    expect(timeout).toHaveBeenCalledWith(3000)
+    expect(calls()).toEqual(['auth/logout'])
+    expect(getAccessToken()).toBeNull()
+  })
+
+  it('still ends an expired session and reports it once', async () => {
+    fetchMock.mockImplementation(async () => new Response('{}', { status: 401 }))
+    await Promise.allSettled([apiJson('/api/accounts'), apiJson('/api/bills')])
+    expect(getAccessToken()).toBeNull()
+    expect(onAuthFailure).toHaveBeenCalledTimes(1)
   })
 })
 
