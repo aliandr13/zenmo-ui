@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { setDate } from '@/test/dateInput'
 import type { AccountResponse, CategoryResponse, LoanPaymentResponse } from '@/types/api'
 import { createLoanPayment, deleteLoanPayment, listLoanPayments, updateLoanPayment } from '@/api/loanPayments'
 import LoanPaymentsPanel from './LoanPaymentsPanel.vue'
@@ -256,10 +257,10 @@ describe('LoanPaymentsPanel', () => {
       await flushPromises()
       await button(wrapper, 'Add payment').trigger('click')
 
-      await wrapper.get('#loan-pay-date').setValue('2026-11-16')
+      await setDate(wrapper, 'loan-pay-date', '2026-11-16')
       await wrapper.get('#loan-pay-posted').setValue(true)
       expect(wrapper.get<HTMLInputElement>('#loan-pay-post-date').element.value).toBe('2026-12-16')
-      await wrapper.get('#loan-pay-post-date').setValue('2026-11-17')
+      await setDate(wrapper, 'loan-pay-post-date', '2026-11-17')
       await setAmount(wrapper, 'interest', '0')
       await wrapper.get('#loan-pay-from').setValue('')
       await wrapper.get('form').trigger('submit')
@@ -292,12 +293,12 @@ describe('LoanPaymentsPanel', () => {
       await button(wrapper, 'Add payment').trigger('click')
 
       const v = values as { total?: string; interest?: string; date?: string; posted?: string }
-      if (v.date) await wrapper.get('#loan-pay-date').setValue(v.date)
+      if (v.date) await setDate(wrapper, 'loan-pay-date', v.date)
       if (v.total != null) await setAmount(wrapper, 'total', v.total)
       if (v.interest != null) await setAmount(wrapper, 'interest', v.interest)
       if (v.posted) {
         await wrapper.get('#loan-pay-posted').setValue(true)
-        await wrapper.get('#loan-pay-post-date').setValue(v.posted)
+        await setDate(wrapper, 'loan-pay-post-date', v.posted)
       }
       await wrapper.get('form').trigger('submit')
       await flushPromises()

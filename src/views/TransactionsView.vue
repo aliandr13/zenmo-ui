@@ -11,6 +11,7 @@ import type { TransferRequest, TxnRequest, TxnResponse, TxnStatus } from '@/type
 import type { AccountResponse, BillResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
 import AmountInput from '@/components/AmountInput.vue'
+import DateInput from '@/components/DateInput.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
 import {
   accountOptionLabel,
@@ -415,11 +416,21 @@ watch(
 // The watchers below react to the user editing the open form; they skip the change caused by swapping in a new
 // form object (open add/edit), so a loaded transaction's dates are never overwritten.
 
-/** Keep the posted date following the transaction date while the user hasn't set it to something else. */
+/** The open form's last complete transaction date: the field is '' while a date is being typed. */
+let lastTransactionDate = form.value.transactionDate
+
+/**
+ * Keep the posted date following the transaction date while the user hasn't set it to something else. Skips the ''
+ * of a half-typed date: it would match a pending transaction's empty posted date and fill it in.
+ */
 watch(
   () => [form.value, form.value.transactionDate] as const,
-  ([f, newDate], [oldF, oldDate]) => {
-    if (f === oldF && f.postDate === oldDate) f.postDate = newDate
+  ([f, newDate], [oldF]) => {
+    if (f === oldF) {
+      if (!newDate) return
+      if (f.postDate === lastTransactionDate) f.postDate = newDate
+    }
+    lastTransactionDate = newDate
   },
 )
 
@@ -428,7 +439,7 @@ watch(
   () => [form.value, form.value.status] as const,
   ([f, status], [oldF]) => {
     if (f === oldF && status === 'POSTED' && !f.postDate) {
-      f.postDate = editingTxnId.value ? localToday() : f.transactionDate
+      f.postDate = editingTxnId.value ? localToday() : f.transactionDate || lastTransactionDate
     }
   },
 )
@@ -675,13 +686,8 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           <option value="">All accounts</option>
           <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
         </select>
-        <input
-          v-model="filters.fromDate"
-          type="date"
-          class="form-control form-control-sm w-auto"
-          aria-label="From date"
-        />
-        <input v-model="filters.toDate" type="date" class="form-control form-control-sm w-auto" aria-label="To date" />
+        <DateInput v-model="filters.fromDate" label="From date" size="sm" class="w-auto" />
+        <DateInput v-model="filters.toDate" label="To date" size="sm" class="w-auto" />
       </div>
     </div>
 
@@ -879,7 +885,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               </select>
             </BFormGroup>
             <BFormGroup label="Transaction date *" label-for="txn-date" class="mb-3">
-              <input id="txn-date" v-model="form.transactionDate" type="date" required class="form-control" />
+              <DateInput id="txn-date" v-model="form.transactionDate" label="Transaction date" required />
             </BFormGroup>
             <div
               v-if="form.kind === 'EXPENSE' && (bills.length || form.billId || form.paysBill)"
@@ -945,13 +951,12 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               <div class="form-text">Only posted transactions change the account balance.</div>
             </BFormGroup>
             <BFormGroup v-if="form.status === 'POSTED'" label="Posted date *" label-for="txn-post-date" class="mb-3">
-              <input
+              <DateInput
                 id="txn-post-date"
                 v-model="form.postDate"
-                type="date"
+                label="Posted date"
                 :min="form.transactionDate"
                 required
-                class="form-control"
               />
             </BFormGroup>
             <BFormGroup v-if="!isTransfer" label="Merchant" label-for="txn-merchant" class="mb-3">

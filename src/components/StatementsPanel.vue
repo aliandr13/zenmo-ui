@@ -17,6 +17,7 @@ import {
 } from '@/composables/useAccountTableFormatters'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import AmountInput from '@/components/AmountInput.vue'
+import DateInput from '@/components/DateInput.vue'
 
 /**
  * Statements of a credit card (ZEN-063), inside the account summary card: a prompt when the latest closed period has
@@ -240,26 +241,19 @@ async function remove(s: StatementResponse) {
       <div class="row g-2 align-items-end">
         <div class="col-12 col-sm-4">
           <label for="stmt-closing" class="form-label small mb-1">Closing date *</label>
-          <input
+          <DateInput
             id="stmt-closing"
             v-model="form.closingDate"
-            type="date"
-            class="form-control form-control-sm"
+            label="Closing date"
+            size="sm"
             :max="todayIso()"
             required
-            @change="onClosingDateChange"
+            @update:model-value="onClosingDateChange"
           />
         </div>
         <div class="col-12 col-sm-4">
           <label for="stmt-due" class="form-label small mb-1">Due date *</label>
-          <input
-            id="stmt-due"
-            v-model="form.dueDate"
-            type="date"
-            class="form-control form-control-sm"
-            :min="form.closingDate || undefined"
-            required
-          />
+          <DateInput id="stmt-due" v-model="form.dueDate" label="Due date" size="sm" :min="form.closingDate" required />
         </div>
         <div class="col-12 col-sm-4">
           <label for="stmt-balance" class="form-label small mb-1">Statement balance *</label>

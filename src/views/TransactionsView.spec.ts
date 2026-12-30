@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { setDate } from '@/test/dateInput'
 import type { AccountResponse, BillResponse, PageTxnResponse, TxnResponse } from '@/types/api'
 import { listAccounts } from '@/api/accounts'
 import { listBills } from '@/api/bills'
@@ -559,5 +560,54 @@ describe('TransactionsView — bills (#38)', () => {
 
     expect(wrapper.find('#txn-pays-bill').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Please retry')
+  })
+})
+
+describe('TransactionsView — posted date while the transaction date is retyped (#103)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 15, 12))
+    accountsApi.mockResolvedValue(ACCOUNTS)
+    categoriesApi.mockResolvedValue([])
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  type View = Awaited<ReturnType<typeof mountView>>
+
+  async function openEdit(overrides: Partial<TxnResponse>) {
+    txnsApi.mockResolvedValue(page([txn('Taxi', '2026-12-10', overrides)]))
+    const wrapper = await mountView()
+    await wrapper.get('tr.txn-table-row').trigger('click')
+    await flushPromises()
+    return wrapper
+  }
+
+  /** The date is '' until the year is complete. */
+  async function retypeDate(wrapper: View, iso: string) {
+    await setDate(wrapper, 'txn-date', '')
+    await setDate(wrapper, 'txn-date', iso)
+  }
+
+  const postDate = (wrapper: View) => wrapper.get<HTMLInputElement>('#txn-post-date').element.value
+
+  it('leaves a pending transaction without one, so switching to Posted gives today', async () => {
+    const wrapper = await openEdit({ status: 'PENDING', postDate: undefined })
+    await retypeDate(wrapper, '2026-12-09')
+    await wrapper.get('#txn-status-posted').setValue(true)
+    expect(postDate(wrapper)).toBe('2026-12-15')
+  })
+
+  it('still follows the transaction date when both were the same', async () => {
+    const wrapper = await openEdit({ postDate: '2026-12-10' })
+    await retypeDate(wrapper, '2026-12-09')
+    expect(postDate(wrapper)).toBe('2026-12-09')
+  })
+
+  it('keeps a posted date the user set to something else', async () => {
+    const wrapper = await openEdit({ postDate: '2026-12-12' })
+    await retypeDate(wrapper, '2026-12-09')
+    expect(postDate(wrapper)).toBe('2026-12-12')
   })
 })

@@ -14,6 +14,7 @@ import {
 import { roundMoney } from '@/composables/useAmountExpression'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import AmountInput from '@/components/AmountInput.vue'
+import DateInput from '@/components/DateInput.vue'
 
 /**
  * Payments of a loan (#22), inside the account summary card: the history (newest first, with the running remaining
@@ -308,13 +309,14 @@ async function remove(p: LoanPaymentResponse) {
         <div class="row g-2 align-items-end">
           <div class="col-6 col-md-3">
             <label for="loan-pay-date" class="form-label small mb-1">Payment date *</label>
-            <input
+            <DateInput
               id="loan-pay-date"
               v-model="form.paymentDate"
-              type="date"
-              class="form-control form-control-sm"
+              label="Payment date"
+              size="sm"
               :min="account.loanStartDate ?? undefined"
               required
+              :disabled="editingIncomplete"
             />
           </div>
           <div class="col-6 col-md-3">
@@ -342,13 +344,14 @@ async function remove(p: LoanPaymentResponse) {
           </div>
           <div v-if="form.status === 'POSTED'" class="col-6 col-md-3">
             <label for="loan-pay-post-date" class="form-label small mb-1">Posted date *</label>
-            <input
+            <DateInput
               id="loan-pay-post-date"
               v-model="form.postDate"
-              type="date"
-              class="form-control form-control-sm"
-              :min="form.paymentDate || undefined"
+              label="Posted date"
+              size="sm"
+              :min="form.paymentDate"
               required
+              :disabled="editingIncomplete"
             />
           </div>
         </div>

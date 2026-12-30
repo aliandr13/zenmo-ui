@@ -38,6 +38,7 @@ import {
 import { useNarrowViewport } from '@/composables/useNarrowViewport'
 import SignedAmount from '@/components/SignedAmount.vue'
 import AmountInput from '@/components/AmountInput.vue'
+import DateInput from '@/components/DateInput.vue'
 import StatementStatusBadges from '@/components/StatementStatusBadges.vue'
 import AccountCalendarCard from '@/components/AccountCalendarCard.vue'
 import { BAlert, BButton, BForm, BFormGroup, BFormInput, BModal, BSpinner } from 'bootstrap-vue-next'
@@ -1084,7 +1085,13 @@ async function confirmDeleteAccount(hide: (trigger?: string) => void) {
                   </div>
                 </BFormGroup>
                 <BFormGroup label="Start date *" label-for="acc-loan-start" class="mb-3">
-                  <input id="acc-loan-start" v-model="form.loanStartDate" type="date" required class="form-control" />
+                  <DateInput
+                    id="acc-loan-start"
+                    v-model="form.loanStartDate"
+                    label="Start date"
+                    required
+                    :disabled="refreshing"
+                  />
                 </BFormGroup>
                 <BFormGroup label="Monthly payment" label-for="acc-loan-monthly" class="mb-3">
                   <AmountInput
