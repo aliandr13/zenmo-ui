@@ -77,6 +77,48 @@ describe('DateInput', () => {
     expect(popup()).toBeNull()
   })
 
+  it.each([
+    ['Enter', 'Enter'],
+    ['Space', ' '],
+  ])('closes when %s is pressed on the selected day, and picks another day', async (code, key) => {
+    const { wrapper, value } = mountInput('2026-12-30')
+    const press = async (iso: string) => {
+      day(iso)!.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }))
+      await flushPromises()
+    }
+    await openCalendar(wrapper)
+    await press('2026-12-30')
+    expect(popup()).toBeNull()
+    expect(value.value).toBe('2026-12-30')
+
+    await openCalendar(wrapper)
+    await press('2026-12-16')
+    expect(popup()).toBeNull()
+    expect(value.value).toBe('2026-12-16')
+  })
+
+  it('names the calendar button, and so the calendar it opens', async () => {
+    const { wrapper } = mountInput()
+    const trigger = wrapper.get('.b-date-picker-trigger')
+    expect(trigger.text()).toBe('Choose date')
+    await openCalendar(wrapper)
+    expect(popup()?.getAttribute('aria-labelledby')).toBe(trigger.attributes('id'))
+  })
+
+  it('clears a half-typed date', async () => {
+    const { wrapper, value } = mountInput()
+    const empty = wrapper.get('.b-date-picker-field').text()
+    await type(wrapper, 'month', '03')
+    await type(wrapper, 'day', '16')
+    expect(wrapper.get('.b-date-picker-field').text()).not.toBe(empty)
+
+    await openCalendar(wrapper)
+    await click(popupButton('Clear'))
+    expect(wrapper.get('.b-date-picker-field').text()).toBe(empty)
+    expect(value.value).toBe('')
+    expect(popup()).toBeNull()
+  })
+
   it('has Today and, for an optional date, Clear', async () => {
     const { wrapper, value } = mountInput('2026-11-02')
     await openCalendar(wrapper)

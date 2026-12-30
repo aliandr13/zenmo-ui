@@ -9,7 +9,7 @@
  * `<label for>` and the browser's form validation work. The typed parts are not form controls: a disabled `<fieldset>`
  * doesn't disable them, so pass `disabled` as well.
  */
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { BDatePicker } from 'bootstrap-vue-next'
 import {
   DatePickerCell,
@@ -84,6 +84,18 @@ function closeIfSelected(day: DateValue) {
   if (date.value?.compare(day) === 0) open.value = false
 }
 
+/**
+ * Empties the field. The picker drops half-typed parts only when a complete date is removed, so without one it is
+ * given a date first (never shown, and not sent to the model).
+ */
+async function clear() {
+  if (!date.value) {
+    date.value = now.value
+    await nextTick()
+  }
+  select(undefined)
+}
+
 /** Read when the calendar opens, so a page left open overnight has the right day. */
 const now = shallowRef(today(getLocalTimeZone()))
 watch(open, (isOpen) => {
@@ -125,6 +137,15 @@ const todayAllowed = computed(
       prevent-deselect
       @update:model-value="select"
     >
+      <!-- The text names the button, and the calendar popup, which takes its name from the button. -->
+      <template #trigger-icon>
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+          <path
+            d="M3.5 0a.5.5 0 0 1 .5.5V1h8V.5a.5.5 0 0 1 1 0V1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h1V.5a.5.5 0 0 1 .5-.5M1 4v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V4z"
+          />
+        </svg>
+        <span class="visually-hidden">Choose date</span>
+      </template>
       <template #calendar="{ weekDays, grid }">
         <DatePickerHeader class="d-flex align-items-center justify-content-between mb-2">
           <DatePickerPrev class="date-input-nav" aria-label="Previous month">
@@ -169,6 +190,8 @@ const todayAllowed = computed(
                   :month="month.value"
                   class="b-date-picker-cell-trigger"
                   @click="closeIfSelected(day)"
+                  @keydown.enter.exact="closeIfSelected(day)"
+                  @keydown.space.exact="closeIfSelected(day)"
                 />
               </DatePickerCell>
             </DatePickerGridRow>
@@ -183,13 +206,7 @@ const todayAllowed = computed(
           >
             Today
           </button>
-          <button
-            v-if="!required"
-            type="button"
-            class="btn btn-sm btn-link text-decoration-none"
-            :disabled="!date"
-            @click="select(undefined)"
-          >
+          <button v-if="!required" type="button" class="btn btn-sm btn-link text-decoration-none" @click="clear">
             Clear
           </button>
         </div>
