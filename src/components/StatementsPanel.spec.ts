@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { setDate } from '@/test/dateInput'
 import type { AccountResponse, StatementResponse, StatementSuggestion } from '@/types/api'
 import { createStatement, getStatementSuggestion, listStatements, updateStatement } from '@/api/statements'
 import StatementsPanel from './StatementsPanel.vue'
@@ -71,9 +72,8 @@ function input(wrapper: VueWrapper, id: 'closing' | 'due' | 'balance') {
   return wrapper.find<HTMLInputElement>(`#stmt-${id}`)
 }
 
-/** Picks a closing date; `setValue` fires `input` (v-model) and then `change`, like the browser. */
 async function pickClosingDate(wrapper: VueWrapper, date: string) {
-  await input(wrapper, 'closing').setValue(date)
+  await setDate(wrapper, 'stmt-closing', date)
 }
 
 describe('StatementsPanel', () => {
@@ -153,7 +153,7 @@ describe('StatementsPanel', () => {
       await pickClosingDate(wrapper, '2026-11-15')
       await flushPromises()
 
-      await input(wrapper, 'due').setValue('2026-11-10')
+      await setDate(wrapper, 'stmt-due', '2026-11-10')
       await wrapper.find('form').trigger('submit')
       await flushPromises()
 

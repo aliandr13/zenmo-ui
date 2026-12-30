@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { setDate } from '@/test/dateInput'
 import type { AccountResponse, BillResponse, StatementResponse } from '@/types/api'
 import { createAccount, getAccount, listAccounts, updateAccount } from '@/api/accounts'
 import { listLoanPayments } from '@/api/loanPayments'
@@ -480,7 +481,7 @@ describe('AccountsView — LOAN account form (#22)', () => {
     vi.mocked(createAccount).mockResolvedValue(loan('l1', 'Car loan'))
     await wrapper.get('#acc-name').setValue('Car loan')
     await setAmount(wrapper, '#acc-loan-amount', '32159.30')
-    await wrapper.get('#acc-loan-start').setValue('2024-03-16')
+    await setDate(wrapper, 'acc-loan-start', '2024-03-16')
     await setAmount(wrapper, '#acc-loan-monthly', '545.86')
     await wrapper.get('#acc-loan-due').setValue('16')
     await wrapper.get('form').trigger('submit')
@@ -504,7 +505,7 @@ describe('AccountsView — LOAN account form (#22)', () => {
     const wrapper = await openAddLoan()
     await wrapper.get('#acc-name').setValue('Car loan')
     if (skipped !== '#acc-loan-amount') await setAmount(wrapper, '#acc-loan-amount', '1000')
-    if (skipped !== '#acc-loan-start') await wrapper.get('#acc-loan-start').setValue('2024-03-16')
+    if (skipped !== '#acc-loan-start') await setDate(wrapper, 'acc-loan-start', '2024-03-16')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -519,7 +520,7 @@ describe('AccountsView — LOAN account form (#22)', () => {
     const wrapper = await openAddLoan()
     await wrapper.get('#acc-name').setValue('Car loan')
     await setAmount(wrapper, '#acc-loan-amount', '1000')
-    await wrapper.get('#acc-loan-start').setValue('2024-03-16')
+    await setDate(wrapper, 'acc-loan-start', '2024-03-16')
     await setAmount(wrapper, field, '=1200/')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -605,7 +606,7 @@ describe('AccountsView — day of month fields', () => {
   it("rejects a loan's due day with decimals", async () => {
     const wrapper = await openAdd('LOAN')
     await setAmount(wrapper, '#acc-loan-amount', '1000')
-    await wrapper.get('#acc-loan-start').setValue('2024-03-16')
+    await setDate(wrapper, 'acc-loan-start', '2024-03-16')
     await wrapper.get('#acc-loan-due').setValue('15.5')
     await submit(wrapper)
 

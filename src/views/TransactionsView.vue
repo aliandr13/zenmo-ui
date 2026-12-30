@@ -11,6 +11,7 @@ import type { TransferRequest, TxnRequest, TxnResponse, TxnStatus } from '@/type
 import type { AccountResponse, BillResponse, CategoryResponse } from '@/types/api'
 import SignedAmount from '@/components/SignedAmount.vue'
 import AmountInput from '@/components/AmountInput.vue'
+import DateInput from '@/components/DateInput.vue'
 import AccountSummaryCard from '@/components/AccountSummaryCard.vue'
 import {
   accountOptionLabel,
@@ -675,13 +676,8 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           <option value="">All accounts</option>
           <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
         </select>
-        <input
-          v-model="filters.fromDate"
-          type="date"
-          class="form-control form-control-sm w-auto"
-          aria-label="From date"
-        />
-        <input v-model="filters.toDate" type="date" class="form-control form-control-sm w-auto" aria-label="To date" />
+        <DateInput v-model="filters.fromDate" label="From date" size="sm" />
+        <DateInput v-model="filters.toDate" label="To date" size="sm" />
       </div>
     </div>
 
@@ -879,7 +875,7 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               </select>
             </BFormGroup>
             <BFormGroup label="Transaction date *" label-for="txn-date" class="mb-3">
-              <input id="txn-date" v-model="form.transactionDate" type="date" required class="form-control" />
+              <DateInput id="txn-date" v-model="form.transactionDate" label="Transaction date" required />
             </BFormGroup>
             <div
               v-if="form.kind === 'EXPENSE' && (bills.length || form.billId || form.paysBill)"
@@ -945,13 +941,12 @@ async function confirmDelete(hide: (trigger?: string) => void) {
               <div class="form-text">Only posted transactions change the account balance.</div>
             </BFormGroup>
             <BFormGroup v-if="form.status === 'POSTED'" label="Posted date *" label-for="txn-post-date" class="mb-3">
-              <input
+              <DateInput
                 id="txn-post-date"
                 v-model="form.postDate"
-                type="date"
+                label="Posted date"
                 :min="form.transactionDate"
                 required
-                class="form-control"
               />
             </BFormGroup>
             <BFormGroup v-if="!isTransfer" label="Merchant" label-for="txn-merchant" class="mb-3">
