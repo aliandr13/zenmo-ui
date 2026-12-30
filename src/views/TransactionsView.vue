@@ -416,11 +416,21 @@ watch(
 // The watchers below react to the user editing the open form; they skip the change caused by swapping in a new
 // form object (open add/edit), so a loaded transaction's dates are never overwritten.
 
-/** Keep the posted date following the transaction date while the user hasn't set it to something else. */
+/** The open form's last complete transaction date: the field is '' while a date is being typed. */
+let lastTransactionDate = form.value.transactionDate
+
+/**
+ * Keep the posted date following the transaction date while the user hasn't set it to something else. Skips the ''
+ * of a half-typed date: it would match a pending transaction's empty posted date and fill it in.
+ */
 watch(
   () => [form.value, form.value.transactionDate] as const,
-  ([f, newDate], [oldF, oldDate]) => {
-    if (f === oldF && f.postDate === oldDate) f.postDate = newDate
+  ([f, newDate], [oldF]) => {
+    if (f === oldF) {
+      if (!newDate) return
+      if (f.postDate === lastTransactionDate) f.postDate = newDate
+    }
+    lastTransactionDate = newDate
   },
 )
 
@@ -429,7 +439,7 @@ watch(
   () => [form.value, form.value.status] as const,
   ([f, status], [oldF]) => {
     if (f === oldF && status === 'POSTED' && !f.postDate) {
-      f.postDate = editingTxnId.value ? localToday() : f.transactionDate
+      f.postDate = editingTxnId.value ? localToday() : f.transactionDate || lastTransactionDate
     }
   },
 )
