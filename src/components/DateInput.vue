@@ -98,8 +98,21 @@ async function clear() {
 
 /** Read when the calendar opens, so a page left open overnight has the right day. */
 const now = shallowRef(today(getLocalTimeZone()))
+/** The day that decides which month the calendar shows; the picker moves it while the user browses or types. */
+const visibleDay = shallowRef<DateValue>(startDay())
+
+/** The field's date, else today moved inside the limits. A half-typed year doesn't count: it would open at year 2. */
+function startDay(): DateValue {
+  if (date.value && toIso(date.value)) return date.value
+  if (now.value.compare(minDate.value) < 0) return minDate.value
+  if (maxDate.value && now.value.compare(maxDate.value) > 0) return maxDate.value
+  return now.value
+}
+
 watch(open, (isOpen) => {
-  if (isOpen) now.value = today(getLocalTimeZone())
+  if (!isOpen) return
+  now.value = today(getLocalTimeZone())
+  visibleDay.value = startDay()
 })
 const todayAllowed = computed(
   () => now.value.compare(minDate.value) >= 0 && (!maxDate.value || now.value.compare(maxDate.value) <= 0),
@@ -124,6 +137,7 @@ const todayAllowed = computed(
     <BDatePicker
       :id="id"
       v-model:open="open"
+      v-model:placeholder="visibleDay"
       :model-value="date"
       :min-value="minDate"
       :max-value="maxDate"

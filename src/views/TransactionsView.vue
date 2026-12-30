@@ -686,8 +686,8 @@ async function confirmDelete(hide: (trigger?: string) => void) {
           <option value="">All accounts</option>
           <option v-for="a in pickerAccounts" :key="a.id" :value="a.id">{{ accountOptionLabel(a) }}</option>
         </select>
-        <DateInput v-model="filters.fromDate" label="From date" size="sm" />
-        <DateInput v-model="filters.toDate" label="To date" size="sm" />
+        <DateInput v-model="filters.fromDate" label="From date" size="sm" class="w-auto" />
+        <DateInput v-model="filters.toDate" label="To date" size="sm" class="w-auto" />
       </div>
     </div>
 

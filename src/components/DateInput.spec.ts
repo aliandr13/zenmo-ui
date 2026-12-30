@@ -105,6 +105,49 @@ describe('DateInput', () => {
     expect(popup()?.getAttribute('aria-labelledby')).toBe(trigger.attributes('id'))
   })
 
+  describe('month shown when the calendar opens', () => {
+    const month = () => popup()?.querySelector('[data-reka-calendar-cell-trigger]:not([data-outside-view])')
+    const shownMonth = () => month()?.getAttribute('data-value')?.slice(0, 7)
+
+    async function browseBackAndReopen(wrapper: Wrapper) {
+      await openCalendar(wrapper)
+      for (let i = 0; i < 6; i++) await click(popup()?.querySelector('[aria-label="Previous month"]'))
+      expect(shownMonth()).not.toBe('2026-12')
+      await wrapper.get('.b-date-picker-trigger').trigger('click')
+      await flushPromises()
+      expect(popup()).toBeNull()
+      await openCalendar(wrapper)
+    }
+
+    it("is the date's, also after browsing away and closing", async () => {
+      const { wrapper } = mountInput('2026-10-05')
+      await browseBackAndReopen(wrapper)
+      expect(shownMonth()).toBe('2026-10')
+    })
+
+    it('is the current one without a date', async () => {
+      const { wrapper } = mountInput()
+      await browseBackAndReopen(wrapper)
+      expect(shownMonth()).toBe('2026-12')
+    })
+
+    it('is the current one while the year is half-typed', async () => {
+      const { wrapper } = mountInput()
+      await type(wrapper, 'month', '03')
+      await type(wrapper, 'day', '16')
+      await type(wrapper, 'year', '2')
+      await openCalendar(wrapper)
+      expect(shownMonth()).toBe('2026-12')
+      expect(wrapper.text()).toContain('3/16/2')
+    })
+
+    it('is the nearest allowed one when today is outside the limits', async () => {
+      const { wrapper } = mountInput('', { max: '2026-08-20' })
+      await openCalendar(wrapper)
+      expect(shownMonth()).toBe('2026-08')
+    })
+  })
+
   it('clears a half-typed date', async () => {
     const { wrapper, value } = mountInput()
     const empty = wrapper.get('.b-date-picker-field').text()
